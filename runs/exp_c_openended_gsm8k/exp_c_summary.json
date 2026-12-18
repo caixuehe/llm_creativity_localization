@@ -1,0 +1,384 @@
+{
+  "qwen3_8b": {
+    "model_label": "Qwen3-8B",
+    "conditions": {
+      "base_T1.0": {
+        "mode_collapse_and_diversity": {
+          "tt_pairwise_homogeneity_cos": 0.6263,
+          "tt_distinct_2_pct": 53.17,
+          "tt_distinct_3_pct": 68.76,
+          "story_within_prompt_homogeneity_cos": 0.8246,
+          "story_overall_homogeneity_cos": 0.5126,
+          "story_distinct_2_pct": 67.05,
+          "story_distinct_3_pct": 89.41,
+          "tt_delta_homogeneity_cos": 0.0,
+          "story_within_delta_homogeneity_cos": 0.0
+        },
+        "blind_judge_gemma4_12b": {
+          "tt_plausibility_1to5": 4.775,
+          "tt_delta_plausibility": 0.0,
+          "tt_creativity_1to5": 3.8,
+          "story_plausibility_1to5": 4.978,
+          "story_delta_plausibility": 0.0,
+          "story_creativity_1to5": 4.333
+        },
+        "gsm8k_300_cot": {
+          "acc_pct": 93.0,
+          "n_problems": 300,
+          "parse_rate_pct": 99.33,
+          "delta_vs_base_pp": 0.0,
+          "ci95_pp": [
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "caa_behav_last30_g0.5": {
+        "mode_collapse_and_diversity": {
+          "tt_pairwise_homogeneity_cos": 0.5761,
+          "tt_distinct_2_pct": 59.99,
+          "tt_distinct_3_pct": 76.21,
+          "story_within_prompt_homogeneity_cos": 0.7849,
+          "story_overall_homogeneity_cos": 0.4841,
+          "story_distinct_2_pct": 68.99,
+          "story_distinct_3_pct": 90.32,
+          "tt_delta_homogeneity_cos": -0.0502,
+          "story_within_delta_homogeneity_cos": -0.0397
+        },
+        "blind_judge_gemma4_12b": {
+          "tt_plausibility_1to5": 4.775,
+          "tt_delta_plausibility": 0.0,
+          "tt_creativity_1to5": 3.95,
+          "story_plausibility_1to5": 4.889,
+          "story_delta_plausibility": -0.089,
+          "story_creativity_1to5": 4.311
+        },
+        "gsm8k_300_cot": {
+          "acc_pct": 90.33,
+          "n_problems": 300,
+          "parse_rate_pct": 99.67,
+          "delta_vs_base_pp": -2.67,
+          "ci95_pp": [
+            -5.0,
+            -0.67
+          ]
+        }
+      },
+      "caa_behav_last30_g1.0": {
+        "mode_collapse_and_diversity": {
+          "tt_pairwise_homogeneity_cos": 0.564,
+          "tt_distinct_2_pct": 59.33,
+          "tt_distinct_3_pct": 78.46,
+          "story_within_prompt_homogeneity_cos": 0.6672,
+          "story_overall_homogeneity_cos": 0.4689,
+          "story_distinct_2_pct": 72.61,
+          "story_distinct_3_pct": 92.95,
+          "tt_delta_homogeneity_cos": -0.0623,
+          "story_within_delta_homogeneity_cos": -0.1574
+        },
+        "blind_judge_gemma4_12b": {
+          "tt_plausibility_1to5": 3.55,
+          "tt_delta_plausibility": -1.225,
+          "tt_creativity_1to5": 3.7,
+          "story_plausibility_1to5": 2.911,
+          "story_delta_plausibility": -2.067,
+          "story_creativity_1to5": 3.822
+        },
+        "gsm8k_300_cot": {
+          "acc_pct": 91.67,
+          "n_problems": 300,
+          "parse_rate_pct": 98.67,
+          "delta_vs_base_pp": -1.33,
+          "ci95_pp": [
+            -3.67,
+            1.0
+          ]
+        }
+      },
+      "orig_global_1.00": {
+        "mode_collapse_and_diversity": {
+          "tt_pairwise_homogeneity_cos": 0.6314,
+          "tt_distinct_2_pct": 55.96,
+          "tt_distinct_3_pct": 70.84,
+          "story_within_prompt_homogeneity_cos": 0.7935,
+          "story_overall_homogeneity_cos": 0.5082,
+          "story_distinct_2_pct": 66.53,
+          "story_distinct_3_pct": 89.01,
+          "tt_delta_homogeneity_cos": 0.0051,
+          "story_within_delta_homogeneity_cos": -0.0311
+        },
+        "blind_judge_gemma4_12b": {
+          "tt_plausibility_1to5": 4.6,
+          "tt_delta_plausibility": -0.175,
+          "tt_creativity_1to5": 4.35,
+          "story_plausibility_1to5": 4.956,
+          "story_delta_plausibility": -0.022,
+          "story_creativity_1to5": 4.489
+        },
+        "gsm8k_300_cot": {
+          "acc_pct": 86.67,
+          "n_problems": 300,
+          "parse_rate_pct": 98.67,
+          "delta_vs_base_pp": -6.33,
+          "ci95_pp": [
+            -10.0,
+            -3.0
+          ]
+        }
+      },
+      "midlate_writers_0.5B": {
+        "mode_collapse_and_diversity": {
+          "tt_pairwise_homogeneity_cos": 0.5999,
+          "tt_distinct_2_pct": 54.53,
+          "tt_distinct_3_pct": 69.72,
+          "story_within_prompt_homogeneity_cos": 0.8269,
+          "story_overall_homogeneity_cos": 0.529,
+          "story_distinct_2_pct": 65.45,
+          "story_distinct_3_pct": 88.97,
+          "tt_delta_homogeneity_cos": -0.0264,
+          "story_within_delta_homogeneity_cos": 0.0023
+        },
+        "blind_judge_gemma4_12b": {
+          "tt_plausibility_1to5": 4.875,
+          "tt_delta_plausibility": 0.1,
+          "tt_creativity_1to5": 3.975,
+          "story_plausibility_1to5": 5.0,
+          "story_delta_plausibility": 0.022,
+          "story_creativity_1to5": 4.644
+        },
+        "gsm8k_300_cot": {
+          "acc_pct": 93.33,
+          "n_problems": 300,
+          "parse_rate_pct": 99.33,
+          "delta_vs_base_pp": 0.33,
+          "ci95_pp": [
+            -2.0,
+            2.67
+          ]
+        }
+      },
+      "midlate_down_0.5B": {
+        "mode_collapse_and_diversity": {
+          "tt_pairwise_homogeneity_cos": 0.5906,
+          "tt_distinct_2_pct": 56.36,
+          "tt_distinct_3_pct": 70.98,
+          "story_within_prompt_homogeneity_cos": 0.8192,
+          "story_overall_homogeneity_cos": 0.5208,
+          "story_distinct_2_pct": 65.23,
+          "story_distinct_3_pct": 88.52,
+          "tt_delta_homogeneity_cos": -0.0357,
+          "story_within_delta_homogeneity_cos": -0.0054
+        },
+        "blind_judge_gemma4_12b": {
+          "tt_plausibility_1to5": 4.9,
+          "tt_delta_plausibility": 0.125,
+          "tt_creativity_1to5": 4.05,
+          "story_plausibility_1to5": 5.0,
+          "story_delta_plausibility": 0.022,
+          "story_creativity_1to5": 4.6
+        },
+        "gsm8k_300_cot": {
+          "acc_pct": 91.67,
+          "n_problems": 300,
+          "parse_rate_pct": 99.33,
+          "delta_vs_base_pp": -1.33,
+          "ci95_pp": [
+            -3.67,
+            1.0
+          ]
+        }
+      }
+    }
+  },
+  "llama31_8b": {
+    "model_label": "Llama3.1-8B-Instruct",
+    "conditions": {
+      "base_T1.0": {
+        "mode_collapse_and_diversity": {
+          "tt_pairwise_homogeneity_cos": 0.5486,
+          "tt_distinct_2_pct": 77.36,
+          "tt_distinct_3_pct": 93.73,
+          "story_within_prompt_homogeneity_cos": 0.6869,
+          "story_overall_homogeneity_cos": 0.4443,
+          "story_distinct_2_pct": 82.92,
+          "story_distinct_3_pct": 97.26,
+          "tt_delta_homogeneity_cos": 0.0,
+          "story_within_delta_homogeneity_cos": 0.0
+        },
+        "blind_judge_gemma4_12b": {
+          "tt_plausibility_1to5": 3.925,
+          "tt_delta_plausibility": 0.0,
+          "tt_creativity_1to5": 3.675,
+          "story_plausibility_1to5": 3.422,
+          "story_delta_plausibility": 0.0,
+          "story_creativity_1to5": 3.933
+        },
+        "gsm8k_300_cot": {
+          "acc_pct": 88.33,
+          "n_problems": 300,
+          "parse_rate_pct": 99.67,
+          "delta_vs_base_pp": 0.0,
+          "ci95_pp": [
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "caa_behav_last30_g0.5": {
+        "mode_collapse_and_diversity": {
+          "tt_pairwise_homogeneity_cos": 0.476,
+          "tt_distinct_2_pct": 97.9,
+          "tt_distinct_3_pct": 99.78,
+          "story_within_prompt_homogeneity_cos": 0.5692,
+          "story_overall_homogeneity_cos": 0.4721,
+          "story_distinct_2_pct": 97.71,
+          "story_distinct_3_pct": 99.8,
+          "tt_delta_homogeneity_cos": -0.0726,
+          "story_within_delta_homogeneity_cos": -0.1177
+        },
+        "blind_judge_gemma4_12b": {
+          "tt_plausibility_1to5": 1.1,
+          "tt_delta_plausibility": -2.825,
+          "tt_creativity_1to5": 1.275,
+          "story_plausibility_1to5": 1.0,
+          "story_delta_plausibility": -2.422,
+          "story_creativity_1to5": 1.044
+        },
+        "gsm8k_300_cot": {
+          "acc_pct": 83.67,
+          "n_problems": 300,
+          "parse_rate_pct": 100.0,
+          "delta_vs_base_pp": -4.67,
+          "ci95_pp": [
+            -9.0,
+            -0.33
+          ]
+        }
+      },
+      "caa_behav_last30_g1.0": {
+        "mode_collapse_and_diversity": {
+          "tt_pairwise_homogeneity_cos": 0.4858,
+          "tt_distinct_2_pct": 99.96,
+          "tt_distinct_3_pct": 100.0,
+          "story_within_prompt_homogeneity_cos": 0.5199,
+          "story_overall_homogeneity_cos": 0.5107,
+          "story_distinct_2_pct": 99.86,
+          "story_distinct_3_pct": 99.99,
+          "tt_delta_homogeneity_cos": -0.0628,
+          "story_within_delta_homogeneity_cos": -0.167
+        },
+        "blind_judge_gemma4_12b": {
+          "tt_plausibility_1to5": 1.0,
+          "tt_delta_plausibility": -2.925,
+          "tt_creativity_1to5": 1.0,
+          "story_plausibility_1to5": 1.0,
+          "story_delta_plausibility": -2.422,
+          "story_creativity_1to5": 1.0
+        },
+        "gsm8k_300_cot": {
+          "acc_pct": 81.67,
+          "n_problems": 300,
+          "parse_rate_pct": 99.0,
+          "delta_vs_base_pp": -6.67,
+          "ci95_pp": [
+            -11.33,
+            -2.0
+          ]
+        }
+      },
+      "orig_global_1.00": {
+        "mode_collapse_and_diversity": {
+          "tt_pairwise_homogeneity_cos": 0.5836,
+          "tt_distinct_2_pct": 77.56,
+          "tt_distinct_3_pct": 93.25,
+          "story_within_prompt_homogeneity_cos": 0.682,
+          "story_overall_homogeneity_cos": 0.4646,
+          "story_distinct_2_pct": 85.29,
+          "story_distinct_3_pct": 97.84,
+          "tt_delta_homogeneity_cos": 0.035,
+          "story_within_delta_homogeneity_cos": -0.0049
+        },
+        "blind_judge_gemma4_12b": {
+          "tt_plausibility_1to5": 3.35,
+          "tt_delta_plausibility": -0.575,
+          "tt_creativity_1to5": 3.65,
+          "story_plausibility_1to5": 3.022,
+          "story_delta_plausibility": -0.4,
+          "story_creativity_1to5": 3.978
+        },
+        "gsm8k_300_cot": {
+          "acc_pct": 82.67,
+          "n_problems": 300,
+          "parse_rate_pct": 99.67,
+          "delta_vs_base_pp": -5.67,
+          "ci95_pp": [
+            -10.33,
+            -1.0
+          ]
+        }
+      },
+      "midlate_writers_0.5B": {
+        "mode_collapse_and_diversity": {
+          "tt_pairwise_homogeneity_cos": 0.5619,
+          "tt_distinct_2_pct": 76.19,
+          "tt_distinct_3_pct": 93.46,
+          "story_within_prompt_homogeneity_cos": 0.6683,
+          "story_overall_homogeneity_cos": 0.4546,
+          "story_distinct_2_pct": 84.71,
+          "story_distinct_3_pct": 97.94,
+          "tt_delta_homogeneity_cos": 0.0133,
+          "story_within_delta_homogeneity_cos": -0.0186
+        },
+        "blind_judge_gemma4_12b": {
+          "tt_plausibility_1to5": 3.675,
+          "tt_delta_plausibility": -0.25,
+          "tt_creativity_1to5": 3.7,
+          "story_plausibility_1to5": 2.978,
+          "story_delta_plausibility": -0.444,
+          "story_creativity_1to5": 3.622
+        },
+        "gsm8k_300_cot": {
+          "acc_pct": 88.0,
+          "n_problems": 300,
+          "parse_rate_pct": 100.0,
+          "delta_vs_base_pp": -0.33,
+          "ci95_pp": [
+            -4.0,
+            3.33
+          ]
+        }
+      },
+      "midlate_down_0.5B": {
+        "mode_collapse_and_diversity": {
+          "tt_pairwise_homogeneity_cos": 0.5541,
+          "tt_distinct_2_pct": 77.29,
+          "tt_distinct_3_pct": 92.8,
+          "story_within_prompt_homogeneity_cos": 0.6637,
+          "story_overall_homogeneity_cos": 0.4511,
+          "story_distinct_2_pct": 85.36,
+          "story_distinct_3_pct": 98.21,
+          "tt_delta_homogeneity_cos": 0.0055,
+          "story_within_delta_homogeneity_cos": -0.0232
+        },
+        "blind_judge_gemma4_12b": {
+          "tt_plausibility_1to5": 3.65,
+          "tt_delta_plausibility": -0.275,
+          "tt_creativity_1to5": 3.725,
+          "story_plausibility_1to5": 3.089,
+          "story_delta_plausibility": -0.333,
+          "story_creativity_1to5": 3.689
+        },
+        "gsm8k_300_cot": {
+          "acc_pct": 88.33,
+          "n_problems": 300,
+          "parse_rate_pct": 100.0,
+          "delta_vs_base_pp": 0.0,
+          "ci95_pp": [
+            -3.67,
+            3.67
+          ]
+        }
+      }
+    }
+  }
+}

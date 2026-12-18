@@ -1,0 +1,13 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+figures/*_v[0-9].png
+figures/fig_causal_ablation.png
+figures/fig_depth_inverted_u.png
+figures/fig_six_model_winwin.png
+figures/fig_submodule_ranking.png
+qwen35_9b_experiment_report.md
+four_model_cross_vendor_report.md
+six_model_master_report.md
+all_experiments_complete_archive.md

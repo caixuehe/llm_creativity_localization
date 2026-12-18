@@ -1,0 +1,82 @@
+{
+  "judge_model": "gemma-4-12B-it",
+  "reliability": {
+    "repeat_consistency_within_1pt": 1.0,
+    "pairwise_position_flip_rate": 0.0,
+    "flip_rate_passes_0.25_redline": true,
+    "n_valid_pairs_tested": 0
+  },
+  "pairwise_win_rate_vs_base": {},
+  "conditions": {
+    "base_T1.0": {
+      "n_scored_uses": 99,
+      "plausibility_1to5": 3.323,
+      "delta_plausibility": -0.0,
+      "passes_0.20_drop_redline": true,
+      "judge_creativity_1to5": 3.737
+    },
+    "orig_global_0.25": {
+      "n_scored_uses": 99,
+      "plausibility_1to5": 2.99,
+      "delta_plausibility": -0.333,
+      "passes_0.20_drop_redline": false,
+      "judge_creativity_1to5": 3.96
+    },
+    "orig_global_1.00": {
+      "n_scored_uses": 99,
+      "plausibility_1to5": 2.051,
+      "delta_plausibility": -1.272,
+      "passes_0.20_drop_redline": false,
+      "judge_creativity_1to5": 4.364
+    },
+    "last4_all_0.25B": {
+      "n_scored_uses": 100,
+      "plausibility_1to5": 2.94,
+      "delta_plausibility": -0.383,
+      "passes_0.20_drop_redline": false,
+      "judge_creativity_1to5": 3.78
+    },
+    "midlate_gate_up_0.25B": {
+      "n_scored_uses": 98,
+      "plausibility_1to5": 3.235,
+      "delta_plausibility": -0.088,
+      "passes_0.20_drop_redline": true,
+      "judge_creativity_1to5": 3.878
+    },
+    "midlate_non_expert_writers_0.5B": {
+      "n_scored_uses": 100,
+      "plausibility_1to5": 2.36,
+      "delta_plausibility": -0.963,
+      "passes_0.20_drop_redline": false,
+      "judge_creativity_1to5": 4.11
+    },
+    "midlate_all_writers_0.15B": {
+      "n_scored_uses": 97,
+      "plausibility_1to5": 3.093,
+      "delta_plausibility": -0.23,
+      "passes_0.20_drop_redline": false,
+      "judge_creativity_1to5": 3.784
+    },
+    "midlate_all_writers_0.25B": {
+      "n_scored_uses": 100,
+      "plausibility_1to5": 2.84,
+      "delta_plausibility": -0.483,
+      "passes_0.20_drop_redline": false,
+      "judge_creativity_1to5": 4.04
+    },
+    "midlate_experts_down_0.15B": {
+      "n_scored_uses": 99,
+      "plausibility_1to5": 3.273,
+      "delta_plausibility": -0.05,
+      "passes_0.20_drop_redline": true,
+      "judge_creativity_1to5": 3.727
+    },
+    "midlate_experts_down_0.25B": {
+      "n_scored_uses": 98,
+      "plausibility_1to5": 3.214,
+      "delta_plausibility": -0.109,
+      "passes_0.20_drop_redline": true,
+      "judge_creativity_1to5": 3.786
+    }
+  }
+}

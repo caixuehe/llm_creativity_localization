@@ -1,0 +1,72 @@
+{
+  "judge_model": "Qwen3-8B (cross-vendor)",
+  "reliability": {
+    "repeat_consistency_within_1pt": 1.0,
+    "pairwise_position_flip_rate": 0.35,
+    "flip_rate_passes_0.25_redline": false,
+    "n_valid_pairs_tested": 60
+  },
+  "pairwise_win_rate_vs_base": {
+    "orig_global_0.25": 0.475,
+    "midlate_shared_writers_0.5B": 0.55,
+    "midlate_all_writers_0.5B": 0.5
+  },
+  "conditions": {
+    "base_T1.0": {
+      "n_scored_uses": 100,
+      "plausibility_1to5": 3.52,
+      "delta_plausibility": 0.0,
+      "passes_0.20_drop_redline": true,
+      "judge_creativity_1to5": 4.3
+    },
+    "orig_global_0.25": {
+      "n_scored_uses": 100,
+      "plausibility_1to5": 3.54,
+      "delta_plausibility": 0.02,
+      "passes_0.20_drop_redline": true,
+      "judge_creativity_1to5": 4.34
+    },
+    "orig_global_1.00": {
+      "n_scored_uses": 100,
+      "plausibility_1to5": 2.86,
+      "delta_plausibility": -0.66,
+      "passes_0.20_drop_redline": false,
+      "judge_creativity_1to5": 4.22
+    },
+    "midlate_gate_up_0.5B": {
+      "n_scored_uses": 100,
+      "plausibility_1to5": 3.42,
+      "delta_plausibility": -0.1,
+      "passes_0.20_drop_redline": true,
+      "judge_creativity_1to5": 4.27
+    },
+    "midlate_shared_writers_0.5B": {
+      "n_scored_uses": 100,
+      "plausibility_1to5": 3.36,
+      "delta_plausibility": -0.16,
+      "passes_0.20_drop_redline": true,
+      "judge_creativity_1to5": 4.28
+    },
+    "midlate_all_writers_0.5B": {
+      "n_scored_uses": 100,
+      "plausibility_1to5": 3.12,
+      "delta_plausibility": -0.4,
+      "passes_0.20_drop_redline": false,
+      "judge_creativity_1to5": 4.22
+    },
+    "midlate_all_writers_0.15B": {
+      "n_scored_uses": 100,
+      "plausibility_1to5": 3.48,
+      "delta_plausibility": -0.04,
+      "passes_0.20_drop_redline": true,
+      "judge_creativity_1to5": 4.27
+    },
+    "midlate_all_writers_0.25B": {
+      "n_scored_uses": 100,
+      "plausibility_1to5": 3.43,
+      "delta_plausibility": -0.09,
+      "passes_0.20_drop_redline": true,
+      "judge_creativity_1to5": 4.25
+    }
+  }
+}

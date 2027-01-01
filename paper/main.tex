@@ -49,7 +49,7 @@
 \printAffiliationsAndNotice{}
 
 \begin{abstract}
-Creativity is a defining trait of human intelligence, yet aligned large language models (LLMs) tend to give narrow, near-deterministic answers even on open-ended questions. To address this, we propose \textbf{\method{}}, a training-free dynamic adaptive residual writer that improves divergent creativity without hurting coherence or reasoning. \method{} is based on a key observation when comparing creative and factual prompts across ten models from $3\text{B}$ to $35\text{B}$ parameters: creative prompts activate distinct weights mainly in the residual-stream writing matrices of mid-late layers, led by feedforward value projections, whereas input-reading projections and the final four layers activate nearly the same weights on both prompt types. Scaling only those mid-late writer weights therefore amplifies novel concepts on open-ended prompts while preserving factual lookup and sentence grammar. Using this property, \method{} builds multi-prompt soft masks on residual writers, assigns smooth gains across mid-late layers, and gates updates at inference according to prompt direction. Experiments across five benchmarks on four Qwen and Llama models show that \method{} improves creative design with $\text{Cohen's } d = +0.70$, raises Alternative Uses Test plausibility pass rate from $25\%$ to $100\%$, adds $+0.43$ percentage points on MMLU, and cuts $92.4\%$ of uniform steering's GSM8K math loss. Moreover, the same property holds in $26\text{B}$ to $35\text{B}$ Mixture-of-Experts models, isolating creativity in routed expert writers rather than routers.
+Creativity is a defining trait of human intelligence, yet aligned large language models (LLMs) tend to give narrow, near-deterministic answers even on open-ended questions. To address this, we propose \textbf{\method{}}, a training-free dynamic adaptive residual writer that improves divergent creativity without hurting coherence or reasoning. Comparing creative and factual prompts across ten models from $3\text{B}$ to $35\text{B}$ parameters reveals that creative prompts activate distinct weights mainly in the residual-stream writing matrices of mid-late layers, led by feedforward value projections, whereas input-reading projections and the final four layers activate nearly the same weights on both. Building on this property, \method{} adaptively identifies each model's creative writer weights and layer gains from multi-prompt activation separation, tracking architectural depth shifts without manual layer windows. At inference, \method{} dynamically identifies whether an input calls for creativity by projecting its peak-layer hidden states onto an unsupervised Fisher axis between creative and factual activations, turning writer amplification on for open-ended prompts and off for math and factual queries. Across five benchmarks on four Qwen and Llama models, \method{} improves creative design with $\text{Cohen's } d = +0.70$, raises Alternative Uses Test plausibility pass rate from $25\%$ to $100\%$, adds $+0.43$ percentage points on MMLU, cuts $92.4\%$ of uniform steering's GSM8K math loss, and extends directly to $35\text{B}$ Mixture-of-Experts models.
 \end{abstract}
 
 \section{Introduction}
@@ -72,10 +72,10 @@ In this paper, we ask a basic question: \emph{which weights in a Transformer act
 
 This observation has a direct explanation under feedforward key-value memories \citep{geva2021transformer,geva2022transformer}. Input projections (\texttt{gate\_proj}, \texttt{up\_proj}) act as \emph{readers} that match the current context against stored keys, whereas \texttt{down\_proj} columns act as \emph{writers} that add value vectors into the residual stream. If we freeze all readers and scale only mid-late writers, factual prompts still match their original keys and remain undisturbed, while open-ended creative prompts trigger amplified long-tail concepts.
 
-Based on this observation, we propose \textbf{\method{}}, a dynamic adaptive residual writer (\cref{fig:overview}b). \method{} is simple, requires no training and no manual layer windows, and uses the exact same hyperparameters across all models:
+Based on this observation, we propose \textbf{\method{}}, a dynamic adaptive residual writer (\cref{fig:overview}b) that requires no training, no manual layer windows, and no per-model tuning:
 \begin{itemize}
   \item \textbf{Empirical observation (\cref{sec:background,sec:motivation,sec:moe}):} Across ten dense, hybrid, layer-pruned, and MoE models ($3\text{B}$--$35\text{B}$, 216 runs), we show that creative divergence concentrates in mid-late residual writers ($\rho = 1.000$) and explain its mechanism via key-value memories and Logit Lens trajectories.
-  \item \textbf{Simple four-step steering (\cref{sec:method}):} \method{} restricts edits to residual writers, replaces noisy single-set binary masks with five-set soft masks, assigns smooth depth gains from measured separation rates, and adds an unsupervised Fisher gate to silence edits on math and factual queries.
+  \item \textbf{Adaptive localization and dynamic identification (\cref{sec:method}):} Offline, \method{} adaptively identifies creative writer soft masks and smooth depth gains from five-set activation separation without manual windows; online at inference, \method{} dynamically identifies prompt intent via an unsupervised Fisher hidden-state projection ($0.954$--$0.989$ AUROC) that turns amplification on for creative requests and off for math and factual queries.
   \item \textbf{Consistent gains without trade-offs (\cref{sec:experiments}):} On CreativityNeuro's five benchmarks across four models, \method{} reaches $\text{Cohen's } d = +0.70$ on Task Task creative design, achieves $100\%$ ($4/4$) AUT plausibility pass rate, improves 2,500-item MMLU by $+0.43$ percentage points, and removes $92.4\%$ of GSM8K math degradation.
 \end{itemize}
 
@@ -135,7 +135,7 @@ When we freeze all readers and scale only mid-late writers, $m_{\ell,i}(\mathbf{
 \section{Steering Creativity with Dynamic Adaptive Residual Writers}
 \label{sec:method}
 
-Using the observations in \cref{sec:motivation}, we design \method{} in four simple steps (\cref{alg:adrw}). Each step fixes one limitation of uniform weight scaling without introducing manual layer windows or per-model tuning.
+Using the observations in \cref{sec:motivation}, \method{} pairs offline model adaptation with online prompt identification in four steps (\cref{alg:adrw}), requiring no manual layer windows and no per-model tuning.
 
 \subsection{Editing Residual Writers Only}
 \label{sec:step1}
@@ -183,7 +183,7 @@ Because different models have different natural separation rates (peak $\bar{d}_
   \end{algorithmic}
 \end{algorithm}
 
-\subsection{Smooth Depth Gain Allocation}
+\subsection{Adaptive Depth Gain Allocation}
 \label{sec:step3}
 
 Next, we need to scale mid-late peak layers strongly while leaving shallow layers ($\ell < 0.22L$) and the final four syntax layers ($\ell \ge L - 4$) untouched, without hard-coding layer indices that break on pruned models. We apply a smooth double-sigmoid window $c(\ell)$:
@@ -201,10 +201,10 @@ and weight each matrix by how much its separation rate $\bar{d}_m$ exceeds the $
 \end{equation}
 With fixed $\alpha_{\text{peak}} = 1.65$ and $\gamma = 0.90$ (dropping tiny tails $<0.12$), \method{} stores sparse updates $\Delta W_m = \alpha_m^{\text{free}}(\tilde{M}_m \odot W_m)$ on $21$--$26$ active matrices in $13$--$31\text{s}$ of one-time calibration.
 
-\subsection{Handling Math and Factual Prompts via Prompt Gating}
+\subsection{Dynamic Prompt Identification via Fisher Gating}
 \label{sec:step4}
 
-Finally, even localized weight edits should turn off when the user submits a math or factual query. Reusing the calibration hidden states at the top $\max(3, \lfloor L/4 \rfloor)$ layers $\mathcal{L}_{\text{gate}}$ (pooled over tail tokens as $0.30\,\bar{\mathbf{h}}_{\text{tail}} + 0.70\,\mathbf{h}_{\text{last}}$), we compute the mean creative state $\boldsymbol{\mu}_{\text{div}}^{(\ell)}$, mean factual state $\boldsymbol{\mu}_{\text{con}}^{(\ell)}$, pooled variance $\boldsymbol{\sigma}_{\text{pool}}^{2(\ell)}$, and the normalized Fisher direction:
+Finally, a deployed model must dynamically identify whether an incoming prompt calls for open-ended creativity or deterministic reasoning, without relying on task labels or an external classifier. Reusing the calibration hidden states at the top $\max(3, \lfloor L/4 \rfloor)$ layers $\mathcal{L}_{\text{gate}}$ (pooled over tail tokens as $0.30\,\bar{\mathbf{h}}_{\text{tail}} + 0.70\,\mathbf{h}_{\text{last}}$), we compute the mean creative state $\boldsymbol{\mu}_{\text{div}}^{(\ell)}$, mean factual state $\boldsymbol{\mu}_{\text{con}}^{(\ell)}$, pooled variance $\boldsymbol{\sigma}_{\text{pool}}^{2(\ell)}$, and the normalized Fisher direction:
 \begin{equation}
   \mathbf{u}^{(\ell)} = \frac{(\boldsymbol{\mu}_{\text{div}}^{(\ell)} - \boldsymbol{\mu}_{\text{con}}^{(\ell)}) \oslash \sqrt{\boldsymbol{\sigma}_{\text{pool}}^{2(\ell)} + \epsilon}}{\big\|(\boldsymbol{\mu}_{\text{div}}^{(\ell)} - \boldsymbol{\mu}_{\text{con}}^{(\ell)}) \oslash \sqrt{\boldsymbol{\sigma}_{\text{pool}}^{2(\ell)} + \epsilon}\big\|_2}.
   \label{eq:fisher_dir}

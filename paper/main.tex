@@ -158,7 +158,7 @@ A binary $0/1$ mask extracted from a single prompt set is noisy and treats borde
   \end{aligned}
   \label{eq:utility}
 \end{equation}
-Because different models have different natural separation rates (peak $\bar{d}_m \approx 0.12$ in Qwen2.5-7B vs.\ $0.23$ in Qwen3-8B), we set each matrix's active density proportional to its own $\bar{d}_m$: $\rho_m^{\text{post}} = \bar{d}_m \cdot \rho_m^{\text{pre}}$ ($\rho_m^{\text{pre}} \in [\rho_{\min}, \rho_{\max}]$). We keep the top $k_m = \min(\|\mathbb{I}[v_m \ge 1]\|_0, \lfloor \rho_m^{\text{post}} N_m \rfloor)$ entries of $U_m$ and assign soft weights in $[0.75, 1.05]$ according to rank percentile $r_{m,ij} \in [0, 1]$:
+In a single prompt set at pre-filter $\rho_m^{\text{pre}}$, removing convergent overlap naturally leaves a fraction $\bar{d}_m \cdot \rho_m^{\text{pre}}$ of the matrix, whereas taking the union over five sets would bloat density with one-vote noise. We therefore match each matrix's natural post-subtraction scale via $\rho_m^{\text{post}} = \bar{d}_m \cdot \rho_m^{\text{pre}}$ ($\rho_m^{\text{pre}} \in [\rho_{\min}, \rho_{\max}]$), keep the top $k_m = \min(\|\mathbb{I}[v_m \ge 1]\|_0, \lfloor \rho_m^{\text{post}} N_m \rfloor)$ consensus entries of $U_m$, and assign soft weights in $[0.75, 1.05]$ linear in rank percentile $r_{m,ij} \in [0, 1]$:
 \begin{equation}
   \tilde{M}_{m,ij} = \big(0.75 + 0.30\, r_{m,ij}\big)\,\mathbb{I}\big[(i,j) \in \text{Top-}k_m(U_m)\big].
   \label{eq:soft_mask}

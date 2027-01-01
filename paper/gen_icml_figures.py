@@ -193,8 +193,8 @@ def make_fig2_adrw_main_bench():
         ("cn_paper_dat", "CreativityNeuro (dat, hatched = AUT fail)", C_ORANGE),
         ("cn_paper_minimal", "CreativityNeuro (minimal, hatched = AUT fail)", C_VERM),
         ("report_hard_window", "Manual Fixed Window (Stage 2)", C_SLATE),
-        ("adrw_v2_5set_static", r"ADRW Static ($g \equiv 1$)", C_GREEN),
-        ("adrw_v2_5set_dynamic", "ADRW Dynamic (Ours, 4/4 AUT pass)", C_BLUE),
+        ("adrw_v2_5set_static", r"DARW Static ($g \equiv 1$)", C_GREEN),
+        ("adrw_v2_5set_dynamic", "DARW Dynamic (Ours, 4/4 AUT pass)", C_BLUE),
     ]
     xb = np.arange(len(model_order)) * 1.44
     bw = 0.22
@@ -229,8 +229,8 @@ def make_fig2_adrw_main_bench():
         ("cn_paper_minimal", "CN\n(minimal)"),
         ("cn_paper_dat", "CN\n(dat)"),
         ("report_hard_window", "Manual\nWindow"),
-        ("adrw_v2_5set_static", "ADRW\nStatic"),
-        ("adrw_v2_5set_dynamic", "ADRW\nDynamic"),
+        ("adrw_v2_5set_static", "DARW\nStatic"),
+        ("adrw_v2_5set_dynamic", "DARW\nDynamic"),
     ]
     xc = np.arange(len(methods_cd)) * 1.18
     cw = 0.36

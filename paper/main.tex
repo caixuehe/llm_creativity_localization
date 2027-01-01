@@ -49,7 +49,7 @@
 \printAffiliationsAndNotice{}
 
 \begin{abstract}
-In this paper, we propose \textbf{Dynamic Adaptive Residual Writer (\method{})}, a simple training-free weight-steering method to improve divergent creativity in aligned large language models (LLMs) without hurting coherence or reasoning. Our method is based on a key observation when comparing creative and factual prompts across ten models ($3\text{B}$ to $35\text{B}$): creative prompts activate distinct weights mainly in mid-late residual-writing matrices (\texttt{down\_proj} and \texttt{o\_proj}), whereas input-reading matrices and the final four layers activate nearly the same weights on both prompt types. Scaling only those mid-late writer weights therefore amplifies novel concepts on open-ended prompts while preserving factual lookup and sentence grammar. Using this property, \method{} builds multi-prompt soft masks only on residual writers, assigns smooth gains across mid-late layers, and gates weight updates at inference according to prompt direction. Experiments across five benchmarks on four Qwen and Llama models show that \method{} improves creative design ($\text{Cohen's } d = +0.70$), raises Alternative Uses Test plausibility pass rate from $25\%$ to $100\%$, and preserves MMLU knowledge ($+0.43$ percentage points) and GSM8K math reasoning (cutting $92.4\%$ of uniform steering's loss). Moreover, the same property holds in $26\text{B}$--$35\text{B}$ Mixture-of-Experts models, isolating creativity in routed expert writers rather than routers.
+Creativity is a defining trait of human intelligence, yet aligned large language models (LLMs) tend to give narrow, near-deterministic answers even on open-ended questions. To address this, we propose \textbf{\method{}}, a training-free dynamic adaptive residual writer that improves divergent creativity without hurting coherence or reasoning. \method{} is based on a key observation when comparing creative and factual prompts across ten models ($3\text{B}$ to $35\text{B}$): creative prompts activate distinct weights mainly in mid-late residual-writing matrices (\texttt{down\_proj} and \texttt{o\_proj}), whereas input-reading matrices and the final four layers activate nearly the same weights on both prompt types. Scaling only those mid-late writer weights therefore amplifies novel concepts on open-ended prompts while preserving factual lookup and sentence grammar. Using this property, \method{} builds multi-prompt soft masks on residual writers, assigns smooth gains across mid-late layers, and gates updates at inference according to prompt direction. Experiments across five benchmarks on four Qwen and Llama models show that \method{} improves creative design ($\text{Cohen's } d = +0.70$), raises Alternative Uses Test plausibility pass rate from $25\%$ to $100\%$, and preserves MMLU knowledge ($+0.43$ percentage points) and GSM8K math reasoning (cutting $92.4\%$ of uniform steering's loss). Moreover, the same property holds in $26\text{B}$--$35\text{B}$ Mixture-of-Experts models, isolating creativity in routed expert writers rather than routers.
 \end{abstract}
 
 \section{Introduction}
@@ -72,7 +72,7 @@ In this paper, we ask a basic question: \emph{which weights in a Transformer act
 
 This observation has a direct explanation under feedforward key-value memories \citep{geva2021transformer,geva2022transformer}. Input projections (\texttt{gate\_proj}, \texttt{up\_proj}) act as \emph{readers} that match the current context against stored keys, whereas \texttt{down\_proj} columns act as \emph{writers} that add value vectors into the residual stream. If we freeze all readers and scale only mid-late writers, factual prompts still match their original keys and remain undisturbed, while open-ended creative prompts trigger amplified long-tail concepts.
 
-Based on this observation, we propose \textbf{Dynamic Adaptive Residual Writer (\method{})} (\cref{fig:overview}b). \method{} is simple, requires no training and no manual layer windows, and uses the exact same hyperparameters across all models:
+Based on this observation, we propose \textbf{\method{}}, a dynamic adaptive residual writer (\cref{fig:overview}b). \method{} is simple, requires no training and no manual layer windows, and uses the exact same hyperparameters across all models:
 \begin{itemize}
   \item \textbf{Empirical observation (\cref{sec:background,sec:motivation,sec:moe}):} Across ten dense, hybrid, layer-pruned, and MoE models ($3\text{B}$--$35\text{B}$, 216 runs), we show that creative divergence concentrates in mid-late residual writers ($\rho = 1.000$) and explain its mechanism via key-value memories and Logit Lens trajectories.
   \item \textbf{Simple four-step steering (\cref{sec:method}):} \method{} restricts edits to residual writers, replaces noisy single-set binary masks with five-set soft masks, assigns smooth depth gains from measured separation rates, and adds an unsupervised Fisher gate to silence edits on math and factual queries.
@@ -165,7 +165,7 @@ Because different models have different natural separation rates (peak $\bar{d}_
 \end{equation}
 
 \begin{algorithm}[t]
-  \caption{Dynamic Adaptive Residual Writer (\method{})}
+  \caption{\method{}: Dynamic Adaptive Residual Writer}
   \label{alg:adrw}
   \footnotesize
   \begin{algorithmic}[1]

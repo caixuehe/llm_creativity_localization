@@ -11,3 +11,9 @@ qwen35_9b_experiment_report.md
 four_model_cross_vendor_report.md
 six_model_master_report.md
 all_experiments_complete_archive.md
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.log
+paper/*.out
+paper/missfont.log

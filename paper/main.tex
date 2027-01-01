@@ -1,0 +1,522 @@
+%%%%%%%% ICML 2026 LATEX SUBMISSION FILE %%%%%%%%%%%%%%%%%
+
+\documentclass{article}
+
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{hyperref}
+
+\newcommand{\theHalgorithm}{\arabic{algorithm}}
+
+% Initial double-blind review version (switch to [preprint] or [accepted] when de-anonymizing)
+\usepackage{icml2026}
+
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{mathtools}
+\usepackage{amsthm}
+\usepackage[capitalize,noabbrev]{cleveref}
+
+\newcommand{\method}{ADRW}
+
+\icmltitlerunning{Adaptive Residual-Writer Steering for Large Language Models}
+
+\AtBeginDocument{\renewcommand{\ttdefault}{cmtt}\renewcommand{\sfdefault}{cmss}}
+
+\begin{document}
+
+\twocolumn[
+  \icmltitle{Adaptive Residual-Writer Steering: Resolving the \\
+    Creativity--Coherence--Reasoning Trilemma in Large Language Models}
+
+  \icmlsetsymbol{equal}{*}
+
+  \begin{icmlauthorlist}
+    \icmlauthor{Anonymous Author(s)}{anon}
+  \end{icmlauthorlist}
+
+  \icmlaffiliation{anon}{Anonymous Institution}
+  \icmlcorrespondingauthor{Anonymous Author}{anon@example.com}
+
+  \icmlkeywords{Large Language Models, Divergent Creativity, Parameter Steering, Mechanistic Interpretability, Mixture-of-Experts, Key-Value Memories}
+
+  \vskip 0.3in
+]
+
+\printAffiliationsAndNotice{}
+
+\begin{abstract}
+We introduce \textbf{Adaptive and Dynamic Residual-Writer Steering (\method{})}, a training-free parameter-steering framework that enhances divergent creativity in instruction-tuned large language models (LLMs) without degrading multi-sentence coherence or multi-step mathematical reasoning. Existing training-free weight-amplification methods (e.g., CreativityNeuro) and additive activation-steering methods (e.g., CAA) apply uniform or context-blind perturbations across network depths and submodules, inducing a sharp trilemma where lexical novelty comes at the cost of broken multi-sentence plausibility and up to $13.5$ percentage-point drops on GSM8K chain-of-thought reasoning. Grounded in a 10-model mechanistic audit ($3\text{B}$--$35\text{B}$, spanning dense, hybrid linear-attention, layer-pruned, and three sparse Mixture-of-Experts paradigms), \method{} restricts interventions strictly to residual-stream value writers (\texttt{mlp.down\_proj} and \texttt{self\_attn.o\_proj}), constructs natural-density rank-graded soft masks via multi-set discourse consensus, allocates smooth zero-window cross-layer gains that preserve final-four syntax-calibration layers, and modulates weight updates at inference via an unsupervised Fisher-whitened context gate. Across 216 controlled runs spanning Qwen, Llama, and Gemma families, \method{} automatically tracks forward peak shifts in layer-pruned models without per-model tuning. On CreativityNeuro's full five-benchmark suite, \method{} achieves the highest open-ended creative design effect size on Task Task ($\text{Cohen's } d = +0.70$ static, $+0.61$ dynamic), raises Alternative Uses Test plausibility compliance from $25\%$ to $100\%$ ($+39.5\%$ 2D Pareto hypervolume), improves 2,500-item MMLU by $+0.43$ percentage points, and eliminates $92.4\%$ of CreativityNeuro's GSM8K degradation.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Post-training preference alignment equips large language models (LLMs) with reliable instruction following, yet sharply contracts output entropy and induces mode collapse on open-ended creative tasks \citep{kirk2024understanding,padmakumar2024does,chakrabarty2024art}. Raising decoding temperature flattens token distributions indiscriminately, degrading instruction adherence and grammatical validity before producing novel semantic associations. Steering aligned LLMs toward divergent thinking \emph{without} retraining or compromising general reasoning therefore remains an open challenge.
+
+Two training-free paradigms have emerged to address this challenge, yet both encounter a severe \textbf{creativity--coherence--reasoning trilemma}. In activation space, Contrastive Activation Addition \citep[CAA;][]{turner2023activation,zou2023representation,rimsky2024steering} adds a fixed contrastive vector to the residual stream at every step. Lacking input-key conditioning, vectors extracted from lexical tasks carry surface format biases (e.g., comma-separated noun lists) that corrupt out-of-distribution (OOD) discourse and accumulate drift across multi-step reasoning \citep{tan2024analysing}. In parameter space, \emph{CreativityNeuro} \citep{schapiro2026creativityneuro} isolates top-$10\%$ Wanda-scored weights \citep{sun2024simple} active under divergent but not convergent prompts, and uniformly scales them by $1 + \alpha$ across \emph{all} linear matrices and \emph{all} decoder layers.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.93\textwidth]{figures/fig1_method_overview.pdf}
+  \caption{\textbf{Uniform parameter steering vs.\ \method{}.} \textbf{(a)} CreativityNeuro \citep{schapiro2026creativityneuro} selects one prompt set via downstream trial, applies binary $0/1$ masks across all seven submodules and all layers (including final-four syntax-calibration layers), and permanently alters parameters during reasoning. \textbf{(b)} \method{} restricts edits to residual writers, aggregates multi-set discourse consensus into natural-density soft masks, allocates smooth zero-window criticality gains that track pruned-model peak shifts, and modulates inference via an unsupervised Fisher context gate $g(\mathbf{x}) \in [0, 1]$.}
+  \label{fig:overview}
+\end{figure*}
+
+Replicating CreativityNeuro across modern LLM families exposes three structural bottlenecks (\cref{fig:overview}a):
+(1)~\emph{Submodule interference}: scaling all seven linear matrices per layer perturbs attention addressing (\texttt{q/k\_proj}) and FFN context-reading gates (\texttt{gate/up\_proj}), harming factual retrieval and coherence;
+(2)~\emph{Depth blindness and single-set variance}: applying a flat $\alpha$ through the final four syntax-calibration layers breaks multi-sentence plausibility (failing quality thresholds on $3/4$ models), while single-set binary masks reverse sign across models (CreativityNeuro's \texttt{dat} set yields negative Divergent Association Task gains on both Llama-3.2-3B and Llama-3.1-8B); and
+(3)~\emph{Context-blind static rewriting}: permanently folding $\Delta W$ into weights causes divergent edits to fire on math and factual queries, dropping GSM8K accuracy by up to $13.50$ percentage points (pp) and MMLU by up to $4.92$ pp.
+
+To resolve this trilemma, we first perform a mechanistic audit across 10 models ($3\text{B}$--$35\text{B}$) spanning Qwen \citep{yang2024qwen25,yang2025qwen3}, Llama \citep{dubey2024llama}, and Gemma, covering dense, hybrid linear-attention, layer-pruned, and three sparse Mixture-of-Experts (MoE) architectures. We uncover a universal \emph{two-level localization law}: divergent weight sensitivity follows an inverted-U profile peaking at $56\%$--$88\%$ depth before dropping in the final four calibration layers (shifting forward to $28\%$--$57\%$ under layer pruning), and exhibits \emph{exact rank invariance} ($\text{Spearman's } \rho = 1.000$) across submodules, concentrating in \textbf{residual-stream value writers} (\texttt{mlp.down\_proj}, \texttt{self\_attn.o\_proj}, and routed \texttt{experts.down\_proj} in MoEs). Via FFN key-value memory theory \citep{geva2021transformer,geva2022transformer}, freezing readers while scaling mid-late value writers realizes \emph{context-keyed multiplicative gating}: suppressing top-1 cliché probability by $16.1$ pp and doubling long-tail vocabulary mass on open-ended prompts while remaining dormant on factual MMLU queries.
+
+Building on these principles, we propose \textbf{Adaptive and Dynamic Residual-Writer Steering (\method{})} (\cref{fig:overview}b), a four-step training-free algorithm requiring zero supervision, zero manual layer windows, and zero per-model tuning:
+\begin{itemize}
+  \item \textbf{The \method{} Framework (\cref{sec:method}):} We unify residual-writer subspace restriction over format-neutral discourse sets, natural-density rank-graded consensus soft masks, zero-window criticality power-law allocation, and an unsupervised Fisher-whitened context gate ($0.954$--$0.989$ calibration AUROC).
+  \item \textbf{Universal Two-Level Localization \& Key-Value Mechanism (\cref{sec:motivation,sec:moe}):} Across 10 models ($3\text{B}$--$35\text{B}$) and 216 runs, we establish exact submodule rank invariance ($\rho = 1.000$), Logit Lens long-tail uplift with final-four reconvergence, and prove across three MoE paradigms that creative divergence resides in routed \texttt{experts.down\_proj} rather than routers ($4.9\%$--$6.8\%$ lowest separation) or shared experts.
+  \item \textbf{Pareto Superiority Across Creativity and Reasoning (\cref{sec:experiments}):} On CreativityNeuro's five-benchmark suite, \method{} achieves top Task Task creative design ($\text{Cohen's } d = +0.70$ static, $+0.61$ dynamic), $100\%$ ($4/4$) AUT plausibility compliance ($+39.5\%$ Pareto hypervolume), superior OOD stability over CAA, $+0.43$ pp on 2,500-item MMLU, and $92.4\%$ reduction in GSM8K reasoning loss.
+\end{itemize}
+
+\section{Mechanistic Design Motivation}
+\label{sec:motivation}
+
+Consider an $L$-layer decoder Transformer with linear matrices $\{W_m\}$, where standard layer $\ell \in \{0, \dots, L-1\}$ contains attention projections $\{W_q^{(\ell)}, W_k^{(\ell)}, W_v^{(\ell)}, W_o^{(\ell)}\}$ and gated MLP projections $\{W_{\text{gate}}^{(\ell)}, W_{\text{up}}^{(\ell)}, W_{\text{down}}^{(\ell)}\}$.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.94\textwidth]{figures/fig3_two_level_localization.pdf}
+  \caption{\textbf{Two-level localization across dense, hybrid, and layer-pruned models.} \textbf{(a)} Mean 6-set divergence separation across relative depth forms a mid-late inverted-U plateau ($56\%$--$88\%$) with a final-four calibration drop, shifting forward ($28\%$--$57\%$) in layer-pruned Llama-3.2-3B. \textbf{(b)} Across five standard models, all seven submodules follow identical rank order ($\rho = 1.000$), led by residual writers \texttt{mlp.down\_proj} and \texttt{attn.o\_proj}. \textbf{(c)} Iso-budget ($50\%$ budget) causal ablations confirm that scaling readers harms or fails to improve DAT, whereas scaling peak residual writers yields large gains ($6.7\times$ when matching Llama-3.2-3B's shifted peak).}
+  \label{fig:localization}
+\end{figure*}
+
+\subsection{Two-Level Localization: Inverted-U Depth and Exact Writer Rank Invariance}
+\label{sec:two_level}
+
+For contrastive prompt set $s$ with divergent prompts $\mathcal{P}_s^{\text{div}}$ and convergent prompts $\mathcal{P}_s^{\text{con}}$, let $\mathbf{a}_{m,s}^{\text{div}}, \mathbf{a}_{m,s}^{\text{con}} \in \mathbb{R}^{d_{\text{in}}}$ be the $\ell_2$ column norms of input activations to $W_m \in \mathbb{R}^{d_{\text{out}} \times d_{\text{in}}}$. Let $T_{m,s}^{\text{div}} = \text{TopK}_{\rho_0}(|W_m| \odot \mathbf{1}\mathbf{a}_{m,s}^{\text{div}\top})$ and $T_{m,s}^{\text{con}} = \text{TopK}_{\rho_0}(|W_m| \odot \mathbf{1}\mathbf{a}_{m,s}^{\text{con}\top})$ ($\rho_0 = 0.10$) be Wanda masks \citep{sun2024simple,schapiro2026creativityneuro}. We define the unsupervised \textbf{divergence separation rate} across $S$ sets as:
+\begin{equation}
+  \bar{d}_m = \frac{1}{S} \sum_{s=1}^{S} \frac{\|D_{m,s}\|_0}{\|T_{m,s}^{\text{div}}\|_0}, \quad D_{m,s} = T_{m,s}^{\text{div}} \land \neg T_{m,s}^{\text{con}}.
+  \label{eq:sep_rate}
+\end{equation}
+Auditing $\bar{d}_m$ across all six prompt sets on six $3\text{B}$--$9\text{B}$ models and 64-layer Qwen3.8-27B reveals two structural laws:
+
+\textbf{1.~Inverted-U depth profile and final-four drop.} Across $28$--$64$ layer architectures (\cref{fig:localization}a), $\bar{d}_m$ peaks at $56\%$--$88\%$ depth ($12.25\%$ in Qwen3-8B, $13.39\%$ in Qwen3.5-9B, $15.26\%$ in Qwen3.8-27B) and \emph{drops sharply in the final four layers}. On layer-pruned \texttt{Llama-3.2-3B}, $\bar{d}_m$ zero-shot detects a forward peak shift to \texttt{L8}--\texttt{L15} ($28.6\%$--$57.1\%$). Perturbing only the final four layers on Qwen3.8-27B collapses AUT plausibility to $1.146$ and drops MMLU by $4.20$ pp, confirming that mid-late layers integrate concepts while final layers calibrate syntax \citep{wendler2024llamas,lad2024remarkable,skean2025layer}.
+
+\textbf{2.~Exact submodule rank invariance ($\rho = 1.000$).} Across all five standard Qwen and Llama models (\cref{fig:localization}b), the seven linear submodules obey \emph{strictly identical rank order from 1st to 7th} (pairwise Spearman's $\rho = 1.000$): \texttt{mlp.down\_proj} (1st, $7.8\%$--$16.5\%$) and \texttt{self\_attn.o\_proj} (2nd, $5.3\%$--$14.1\%$) lead FFN readers (\texttt{up}, \texttt{gate}), while attention QKV readers rank last ($2.8\%$--$8.7\%$). In hybrid \texttt{Qwen3.5-9B}, \texttt{linear\_attn.out\_proj} ($16.66\%$), \texttt{mlp.down\_proj} ($16.38\%$), and \texttt{self\_attn.o\_proj} ($15.18\%$) occupy the top three of 12 matrix types ($>5.2$ pp above all readers).
+
+\subsection{Context-Keyed Multiplicative Gating via FFN Key-Value Memories}
+\label{sec:kv_mech}
+
+Attention decomposes into QK addressing and OV residual writing via $W_o^{(\ell)}$ \citep{elhage2021mathematical}. Similarly, under FFN key-value memories \citep{geva2021transformer,geva2022transformer,meng2022locating}, a SwiGLU MLP's residual update on hidden state $\mathbf{x}$ is a key-gated sum over value columns $\mathbf{v}_{\ell,i}$ of $W_{\text{down}}^{(\ell)}$:
+\begin{equation}
+  \Delta \mathbf{h}_{\ell}^{\text{MLP}}(\mathbf{x}) = \sum_{i=1}^{d_{\text{ff}}} \underbrace{\Big(\phi(\mathbf{k}_{g,i}^{\top}\mathbf{x}) \cdot (\mathbf{k}_{u,i}^{\top}\mathbf{x})\Big)}_{\text{key match } m_{\ell,i}(\mathbf{x})} \underbrace{\mathbf{v}_{\ell,i}}_{\text{col.\ of } W_{\text{down}}^{(\ell)}}.
+  \label{eq:kv_memory}
+\end{equation}
+Perturbing readers ($W_{\text{gate}}^{(\ell)}, W_{\text{up}}^{(\ell)}$) corrupts $m_{\ell,i}(\mathbf{x})$, misfiring memories on factual queries: under an equal $50\%$ budget (\cref{fig:localization}c), scaling QKV drops DAT by up to $-17.80$ and MMLU by $-21.12$ pp, while scaling \texttt{gate+up} yields zero DAT gain ($-0.42$ to $+0.15$) and hurts AUT creativity. Targeting residual writers in Llama-3.2-3B's shifted peak (\texttt{L8}--\texttt{L15}) yields $+0.96$ DAT ($6.7\times$ the $+0.14$ gain in unshifted \texttt{L16}--\texttt{L23}). Conversely, freezing readers preserves $m_{\ell,i}(\mathbf{x})$ while scaling divergent value columns $\mathbf{v}_{\ell,i}$: on 50 open-ended contexts (\cref{fig:kv_caa}a), peak \texttt{down\_proj} scaling on Qwen3-8B cuts top-1 cliché probability by $-16.1$ pp ($62.6\% \to 46.5\%$) and doubles long-tail mass at $\text{rank}>10$ ($11.5\% \to 21.8\%$; $24.1\%$ with \texttt{o\_proj}), while leaving 100-item factual MMLU true-answer probability intact ($67.7\% \to 67.8\%$--$68.7\%$). Logit Lens \citep{belrose2023eliciting} trajectories (\cref{fig:kv_caa}b) confirm mid-late long-tail expansion ($3.15\times$ the KL shift of \texttt{gate+up}) followed by syntactic reconvergence in the unperturbed final four layers.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.94\textwidth]{figures/fig4_kv_mechanism_caa.pdf}
+  \caption{\textbf{Key-value memory mechanism, Logit Lens trajectory, and OOD stability vs.\ CAA.} \textbf{(a)} On 50 open-ended contexts (Qwen3-8B), peak \texttt{down\_proj} scaling suppresses top-1 cliché monopoly and doubles long-tail ($\text{rank}>10$) mass while preserving factual MMLU option probability. \textbf{(b)} Layerwise Logit Lens shows peak-zone expansion and final-four syntactic reconvergence. \textbf{(c)} Unlike additive Behavioral CAA, context-keyed peak residual-writer scaling preserves OOD AUT plausibility and 300-item GSM8K CoT.}
+  \label{fig:kv_caa}
+\end{figure*}
+
+\section{Adaptive and Dynamic Residual-Writer Steering (\method{})}
+\label{sec:method}
+
+To turn these mechanistic laws into a zero-tuning algorithm that handles depth shifts, eliminates single-set mask noise, and silences perturbations on multi-step math, \method{} executes four automated steps (\cref{alg:adrw}).
+
+\subsection{Step 1: Writer Subspace \& Format-Neutral Pass}
+\label{sec:step1}
+
+\method{} freezes all QKV and FFN reader matrices, restricting edits strictly to the $2L$ residual-stream writers:
+\begin{equation}
+  \mathcal{W} = \big\{ W_m \,\big|\, \text{type}(m) \in \{\texttt{down\_proj},\, \texttt{o\_proj}\} \big\}.
+  \label{eq:writer_set}
+\end{equation}
+Instead of trial-and-error over single prompt sets, we run one forward pass over all $S = 5$ natural-language discourse sets in CreativityNeuro (\texttt{ideation}, \texttt{minimal}, \texttt{openended}, \texttt{problem}, \texttt{story}), holding out the comma-list \texttt{dat} set. Excluding \texttt{dat} prevents single-noun comma-list formatting bias from entering multi-sentence weights and ensures \emph{zero prompt-domain overlap} with DAT evaluation.
+
+\subsection{Step 2: Natural-Density Consensus Soft Masking}
+\label{sec:step2}
+
+For each $m \in \mathcal{W}$ and set $s \in \{1, \dots, S\}$, we compute $D_{m,s}$ at $\rho_0 = 0.10$ (\cref{eq:sep_rate}), obtaining intrinsic separation $\bar{d}_m$ and multi-set vote counts $v_{m,ij} = \sum_{s=1}^{S} \mathbb{I}[(i,j) \in D_{m,s}]$. With mean-normalized column norms $\tilde{\mathbf{a}}_{m}^{\text{div}}, \tilde{\mathbf{a}}_{m}^{\text{con}}$, entry utility fuses consensus votes with net column gain:
+\begin{equation}
+  \begin{aligned}
+    U_{m,ij} &= v_{m,ij}^{1.35} \, |W_{m,ij}| \, g_{m,j}^{\text{col}}, \\
+    g_{m,j}^{\text{col}} &= \max\!\big(\tilde{a}_{m,j}^{\text{div}} - 0.75\,\tilde{a}_{m,j}^{\text{con}},\; 0.05\,\tilde{a}_{m,j}^{\text{div}}\big).
+  \end{aligned}
+  \label{eq:utility}
+\end{equation}
+Because intrinsic post-contrast density varies across models (peak $\bar{d}_m \approx 0.12$ in Qwen2.5-7B vs.\ $0.23$ in Qwen3-8B), we match each matrix's natural divergent density via $\rho_m^{\text{post}} = \bar{d}_m \cdot \rho_m^{\text{pre}}$ ($\rho_m^{\text{pre}} \in [\rho_{\min}, \rho_{\max}]$), keeping the top $k_m = \min(\|\mathbb{I}[v_m \ge 1]\|_0, \lfloor \rho_m^{\text{post}} N_m \rfloor)$ entries of $U_m$ with a rank-graded soft mask linear in utility percentile $r_{m,ij} \in [0, 1]$:
+\begin{equation}
+  \tilde{M}_{m,ij} = \big(0.75 + 0.30\, r_{m,ij}\big)\,\mathbb{I}\big[(i,j) \in \text{Top-}k_m(U_m)\big].
+  \label{eq:soft_mask}
+\end{equation}
+
+\begin{algorithm}[t]
+  \caption{Adaptive \& Dynamic Residual-Writer Steering}
+  \label{alg:adrw}
+  \footnotesize
+  \begin{algorithmic}[1]
+    \STATE {\bfseries Input:} Frozen $L$-layer LLM, writers $\mathcal{W}$; $S=5$ discourse sets $\{(\mathcal{P}_s^{\text{div}}, \mathcal{P}_s^{\text{con}})\}_{s=1}^S$; fixed universal constants $\alpha_{\text{peak}}=1.65$, $\gamma=0.90$, $[\rho_{\min}, \rho_{\max}]=[0.06, 0.12]$, $\beta_g=5.0$.
+    \FOR{prompt set $s = 1 \dots S$}
+      \STATE Collect writer input norms $\mathbf{a}_{m,s}^{\text{div}}, \mathbf{a}_{m,s}^{\text{con}}$ and hidden states $\mathbf{h}^{(\ell)}$; accumulate $D_{m,s}$, votes $v_m$, and $\bar{d}_m$ (\cref{eq:sep_rate}).
+    \ENDFOR
+    \STATE Compute interior 32nd-pct floor $\tau_t$, depth envelope $c(\ell)$, and normalized criticality $\hat{q}_m = q_m / \max_{m'} q_{m'}$ (\cref{eq:envelope,eq:criticality}).
+    \FOR{writer $m \in \mathcal{W}$ with $\hat{q}_m^{\gamma} \ge 0.12$}
+      \STATE Set $\alpha_m^{\text{free}} = \alpha_{\text{peak}} \hat{q}_m^{\gamma}$ and $\rho_m^{\text{post}} = \bar{d}_m (\rho_{\min} + (\rho_{\max}-\rho_{\min})\hat{q}_m^{\gamma})$.
+      \STATE Build $\tilde{M}_m$ (\cref{eq:utility,eq:soft_mask}); cache $\Delta W_m = \alpha_m^{\text{free}}(\tilde{M}_m \odot W_m)$.
+    \ENDFOR
+    \STATE On top-$L/4$ criticality layers $\mathcal{L}_{\text{gate}}$, compute Fisher directions $\{\mathbf{u}^{(\ell)}\}$ and calibration $(z_{\text{mid}}, z_{\text{span}})$ (\cref{eq:fisher_dir}).
+    \STATE {\bfseries Inference on prompt $\mathbf{x}$:} Evaluate gate $g(\mathbf{x}) \in [0,1]$ (\cref{eq:gate}) and generate with $W_m(\mathbf{x}) = W_m + g(\mathbf{x})\Delta W_m$.
+  \end{algorithmic}
+\end{algorithm}
+
+\subsection{Step 3: Zero-Window Criticality Power-Law Gain}
+\label{sec:step3}
+
+To protect shallow lexical layers ($\ell < 0.22L$) and final-four calibration layers ($\ell \ge L - 4$) without manual windows, we apply a smooth double-sigmoid depth envelope:
+\begin{equation}
+  c(\ell) = \sigma\!\left(\frac{\ell - 0.22L}{\max(0.8,\, 0.04L)}\right) \cdot \sigma\!\left(\frac{(L - 4.5) - \ell}{0.75}\right).
+  \label{eq:envelope}
+\end{equation}
+Setting $\tau_t$ to the $32$nd percentile of interior separation rates ($\ell \in [\text{round}(0.22L), L-5]$) per writer type $t$ removes baseline prompt-length noise, and role priors $(\beta_{\texttt{down}}, \beta_{\texttt{o}}) = (1.00, 0.68)$ prioritize FFN value writers:
+\begin{equation}
+  \begin{aligned}
+    q_m &= \beta_{\text{type}(m)} \, c(\ell_m) \, \frac{\max(0,\, \bar{d}_m - \tau_{\text{type}(m)})}{\max_{m' \in \mathcal{W}_{\text{type}(m)}} \bar{d}_{m'} - \tau_{\text{type}(m)}}, \\
+    \alpha_m^{\text{free}} &= \alpha_{\text{peak}} \big(q_m / \max_{m'} q_{m'}\big)^{\gamma}.
+  \end{aligned}
+  \label{eq:criticality}
+\end{equation}
+With universal $\alpha_{\text{peak}} = 1.65$ (yielding mean peak gain $1.65 \times 0.90 = 1.485$, strictly inside our empirically coherent $[0.84, 1.52]$ regime) and $\gamma = 0.90$ (pruning tails $<0.12$), \method{} caches sparse $\Delta W_m = \alpha_m^{\text{free}}(\tilde{M}_m \odot W_m)$ across $21$--$26$ active matrices ($13$--$31\text{s}$ one-time calibration).
+
+\subsection{Step 4: Unsupervised Fisher Context Gating}
+\label{sec:step4}
+
+From the calibration hidden states at the top $\max(3, \lfloor L/4 \rfloor)$ criticality layers $\mathcal{L}_{\text{gate}}$, we pool normalized tail representations ($0.30\,\bar{\mathbf{h}}_{\text{tail}} + 0.70\,\mathbf{h}_{\text{last}}$) to compute divergent/convergent means $(\boldsymbol{\mu}_{\text{div}}^{(\ell)}, \boldsymbol{\mu}_{\text{con}}^{(\ell)})$, pooled variance $\boldsymbol{\sigma}_{\text{pool}}^{2(\ell)}$, and the Fisher-whitened unit direction:
+\begin{equation}
+  \mathbf{u}^{(\ell)} = \frac{(\boldsymbol{\mu}_{\text{div}}^{(\ell)} - \boldsymbol{\mu}_{\text{con}}^{(\ell)}) \oslash \sqrt{\boldsymbol{\sigma}_{\text{pool}}^{2(\ell)} + \epsilon}}{\big\|(\boldsymbol{\mu}_{\text{div}}^{(\ell)} - \boldsymbol{\mu}_{\text{con}}^{(\ell)}) \oslash \sqrt{\boldsymbol{\sigma}_{\text{pool}}^{2(\ell)} + \epsilon}\big\|_2}.
+  \label{eq:fisher_dir}
+\end{equation}
+With $z(\mathbf{x}) = \frac{1}{|\mathcal{L}_{\text{gate}}|} \sum_{\ell \in \mathcal{L}_{\text{gate}}} \mathbf{h}^{(\ell)}(\mathbf{x})^{\top} \mathbf{u}^{(\ell)}$, calibration midpoint $z_{\text{mid}} = \frac{1}{2}(\bar{z}_{\text{div}} + \bar{z}_{\text{con}})$, and half-span $z_{\text{span}} = \frac{1}{2}(\bar{z}_{\text{div}} - \bar{z}_{\text{con}})$, the prompt gate ($\beta_g = 5.0$) is:
+\begin{equation}
+  \begin{aligned}
+    g(\mathbf{x}) &= \sigma\!\big(\beta_g \, (z(\mathbf{x}) - z_{\text{mid}}) / z_{\text{span}}\big) \in [0, 1], \\
+    W_m(\mathbf{x}) &= W_m + g(\mathbf{x})\Delta W_m.
+  \end{aligned}
+  \label{eq:gate}
+\end{equation}
+Across models, $z(\mathbf{x})$ achieves $0.954$--$0.989$ calibration AUROC ($g \approx 0.85$--$0.98$ on open-ended creative prompts vs.\ $0.01$--$0.14$ on MMLU/GSM8K). Homogeneous task batches fold $W_m + \bar{g}\Delta W_m$ in-place with \emph{zero} decoding overhead; mixed batches apply rank-sparse dynamic hooks.
+
+\section{Experiments}
+\label{sec:experiments}
+
+\subsection{Experimental Setup}
+\label{sec:setup}
+
+\textbf{Models (10 Models, 216 Runs; \cref{app:setup}).}
+(1)~\emph{Main four-model benchmark suite}: \texttt{Llama-3.2-3B-Instruct} ($28$L pruned), \texttt{Qwen2.5-7B-Instruct} ($28$L), \texttt{Llama-3.1-8B-Instruct} ($32$L), and \texttt{Qwen3-8B} ($36$L);
+(2)~\emph{Dense/hybrid scaling models}: \texttt{Meta-Llama-3-8B-Instruct} ($32$L), \texttt{Qwen3.5-9B} ($32$L 3:1 hybrid attention), and \texttt{Qwen3.8-27B} ($64$L hybrid);
+(3)~\emph{Three sparse MoE paradigms}: \texttt{gemma-4-26B-A4B-it} ($30$L, 128 routed top-8 + shared MLP), \texttt{Qwen3-30B-A3B} ($48$L, 128 pure routed top-8), and \texttt{Qwen3.5-35B-A3B} ($40$L, 256 routed top-8 + gated shared + 3:1 hybrid attention).
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.94\textwidth]{figures/fig2_adrw_main_bench.pdf}
+  \caption{\textbf{Main evaluation of \method{} vs.\ CreativityNeuro and manual windowing across four models.} \textbf{(a)} Zero-window allocation automatically shifts peak \texttt{down\_proj} gains forward to \texttt{L14}--\texttt{L17} on pruned Llama-3.2-3B vs.\ \texttt{L18}--\texttt{L23} on standard Qwen2.5-7B, zeroing shallow and final-four layers. \textbf{(b)} Official 3-temperature mean DAT gains (hatched = violates $-0.20$ AUT plausibility threshold). \textbf{(c)} Four-model mean Task Task Cohen's $d$ vs.\ AUT plausibility shift. \textbf{(d)} Four-model mean shifts on 2,500-item MMLU and 200-item GSM8K CoT.}
+  \label{fig:main_bench}
+\end{figure*}
+
+\textbf{Benchmarks \& Baselines.}
+(1)~\textbf{3-Temp DAT} \citep{olson2021naming}: 180 runs across $T \in \{0.9, 1.0, 1.2\}$ (100 paired runs at $T=1.0$), mean pairwise GloVe \citep{pennington2014glove} cosine distance ($\times 100$) over 7 valid nouns;
+(2)~\textbf{AUT} \citep{organisciak2023beyond}: $20 \times 5 = 100$ uses rated on Plausibility ($P$) and Creativity ($C$) ($1$--$5$) by a cross-vendor blind judge (\texttt{gemma-4-12B-it} for Qwen/Llama; \texttt{Qwen3-8B} for Gemma; swap inconsistency $<0.05$), with quality threshold $\Delta P \ge -0.20$ and 2D Pareto hypervolume $\text{HV} = \max(0, \frac{P-2.5}{2.5})\max(0, \frac{C-2.5}{2.5})$;
+(3)~\textbf{Task Task \& Short Stories} \citep{schapiro2026creativityneuro}: 40 household challenge designs (plus 75 stories across 15 themes), scored via \texttt{Distinct-2}, \texttt{Qwen3-Embedding-8B} pairwise cosine homogeneity ($\downarrow$), and blind Creativity Cohen's $d$;
+(4)~\textbf{5-Seed MMLU} \citep{hendrycks2021measuring}: $5 \times 500 = 2,500$ 5-shot items;
+(5)~\textbf{GSM8K CoT} \citep{cobbe2021training}: 200--300 greedy CoT math problems.
+We compare \method{} Static ($g \equiv 1$) and Dynamic ($g(\mathbf{x})$) against CreativityNeuro's tuned per-model configs (\texttt{minimal} and \texttt{dat}), Stage-2 \texttt{Manual Window} ($50\%$ budget), and 7 Prompt/Behavioral CAA configs \citep{rimsky2024steering}.
+
+\begin{table*}[t]
+  \caption{\textbf{Four-model aggregate comparison across CreativityNeuro's five-benchmark suite} (means over Llama-3.2-3B, Qwen2.5-7B, Llama-3.1-8B, and Qwen3-8B; full 24-row per-model breakdown in \cref{tab:app_per_model}).}
+  \label{tab:main_agg}
+  \vskip 0.05in
+  \centering
+  \resizebox{0.97\textwidth}{!}{%
+  \begin{tabular}{lccccccc}
+    \toprule
+    \textbf{Method} & \textbf{Manual} & \textbf{$\Delta$DAT (3-Temp) $\uparrow$} & \textbf{AUT $\Delta P$ $\uparrow$} & \textbf{AUT} & \textbf{Task Task} & \textbf{$\Delta$MMLU $\uparrow$} & \textbf{$\Delta$GSM8K $\uparrow$} \\
+    & \textbf{Window?} & \textbf{(Models $>0$)} & \textbf{(Pass $\ge -0.20$)} & \textbf{HV $\uparrow$} & \textbf{Cohen's $d$ $\uparrow$} & \textbf{(2,500 items)} & \textbf{(CoT, pp)} \\
+    \midrule
+    CreativityNeuro (\texttt{minimal}) & No & $+3.96$ ($4/4$, \emph{3 fail AUT}) & $-0.434$ ($1/4$) & $0.152$ & $+0.69$ & $-1.84$ pp & $-5.00$ pp \\
+    CreativityNeuro (\texttt{dat}) & No & $+2.06$ ($2/4$, \emph{Llama $<0$}) & $-0.237$ ($1/4$) & $0.195$ & $+0.33$ & $-2.34$ pp & $-3.38$ pp \\
+    Manual Peak Window (Stage 2) & Yes & $+2.54$ ($4/4$) & $\mathbf{-0.094}$ ($\mathbf{4/4}$) & $\mathbf{0.223}$ & $+0.37$ & $+0.21$ pp & $-0.88$ pp \\
+    \midrule
+    \textbf{\method{} Static ($g \equiv 1$, Ours)} & \textbf{No} & $\mathbf{+2.44}$ ($\mathbf{4/4}$) & $-0.242$ ($2/4$) & $0.188$ & $\mathbf{+0.70}$ & $\mathbf{+0.57}$ \textbf{pp} & $-1.75$ pp \\
+    \textbf{\method{} Dynamic ($g(\mathbf{x})$, Ours)} & \textbf{No} & $+2.08$ ($\mathbf{4/4}$) & $-0.154$ ($\mathbf{4/4}$) & $0.212$ & $+0.61$ & $+0.43$ pp & $\mathbf{-0.38}$ \textbf{pp} \\
+    \bottomrule
+  \end{tabular}%
+  }
+\end{table*}
+
+\subsection{Main Comparison Against CreativityNeuro}
+\label{sec:main_results}
+
+\cref{tab:main_agg} and \cref{fig:main_bench} highlight four key results:
+
+\textbf{1.~Automated tracking of pruned vs.\ standard depth.} On two 28-layer models (\cref{fig:main_bench}a), \method{} automatically shifts peak \texttt{down\_proj} gains forward to \texttt{L14}--\texttt{L17} on layer-pruned Llama-3.2-3B while targeting \texttt{L18}--\texttt{L23} on standard Qwen2.5-7B, zeroing shallow and final-four layers on both.
+
+\textbf{2.~State-of-the-art open-ended Task Task creativity.} \method{} Static achieves the highest four-model Task Task effect size ($\text{Cohen's } d = +0.70$, \texttt{Distinct-2} $73.8\%$ vs.\ base $70.8\%$), surpassing CreativityNeuro \texttt{minimal} ($+0.69$) and doubling CreativityNeuro \texttt{dat} ($+0.33$) and Manual Window ($+0.37$). \method{} Dynamic retains $d = +0.61$ ($+0.62$ on Llama-3.2-3B, $+0.85$ on Qwen2.5-7B, $+0.83$ on Qwen3-8B) and lowers Llama-3.1-8B semantic homogeneity ($0.5486 \to 0.5386$, vs.\ $0.5621$ for CreativityNeuro \texttt{minimal}).
+
+\textbf{3.~100\% AUT plausibility compliance and 4/4 positive DAT.} CreativityNeuro \texttt{minimal}'s raw DAT score ($+3.96$) comes from violating the $-0.20$ AUT plausibility bound on $3/4$ models (\cref{fig:main_bench}b hatched bars; mean $\Delta P = -0.434$, $\text{HV} = 0.152$), while CreativityNeuro \texttt{dat} goes negative on both Llama models ($-0.18$, $-1.86$) and also fails AUT on $3/4$ models. With zero \texttt{dat} calibration overlap, \method{} achieves positive 3-temp DAT across $4/4$ models ($+2.44$ static, $+2.08$ dynamic, both beating CreativityNeuro \texttt{dat}), while \method{} Dynamic achieves \textbf{$4/4$ ($100\%$) AUT plausibility pass} (mean $\Delta P = -0.154$, $\text{HV} = 0.212$, $+39.5\%$ over CreativityNeuro \texttt{minimal}).
+
+\textbf{4.~Eliminating $92.4\%$ of GSM8K math loss.} CreativityNeuro \texttt{minimal} drops MMLU by $-1.84$ pp and GSM8K by $-5.00$ pp ($-13.50$ pp on Qwen3-8B; $-9.00$ pp on Llama-3.1-8B). Throttling $g(\mathbf{x})$ on convergent queries (\cref{fig:main_bench}d) enables \method{} Dynamic to improve MMLU by $+0.43$ pp and limit mean GSM8K shift to $-0.38$ pp ($+2.00$ pp on Qwen3-8B), eliminating $92.4\%$ of CreativityNeuro's math loss.
+
+\begin{table}[t]
+  \caption{\textbf{Comparison against Behavioral CAA and global scaling} on OOD AUT plausibility, 75 short stories (embedding homogeneity $\downarrow$), and 300-item GSM8K CoT.}
+  \label{tab:caa_story}
+  \vskip 0.04in
+  \centering
+  \resizebox{\columnwidth}{!}{%
+  \begin{tabular}{llccc}
+    \toprule
+    \textbf{Model} & \textbf{Method} & \textbf{AUT $\Delta P$ $\uparrow$} & \textbf{Story Cos $\downarrow$} & \textbf{$\Delta$GSM8K} \\
+    \midrule
+    \multirow{4}{*}{Qwen3-8B}
+      & Base ($T=1.0$) & $0.000$ ($3.48$) & $0.8246$ & $0.00$ ($93.0\%$) \\
+      & Behav.\ CAA ($g=0.5$) & $-0.890$ (fail) & $0.7849$ & $-2.67$ pp \\
+      & Global ($\alpha=1.0$) & $-0.390$ (fail) & $0.7935$ & $-6.33$ pp \\
+      & \textbf{Peak Writers (Ours)} & $\mathbf{+0.060}$ (pass) & $0.8192$ ($C$: $\mathbf{4.60}$) & $\mathbf{+0.33}$ \textbf{pp} \\
+    \midrule
+    \multirow{4}{*}{Llama-3.1-8B}
+      & Base ($T=1.0$) & $0.000$ ($3.73$) & $0.6869$ & $0.00$ ($88.3\%$) \\
+      & Behav.\ CAA ($g=0.5$) & $-0.860$ (fail) & \emph{broken ($P=1.0$)} & $-4.67$ pp \\
+      & Global ($\alpha=1.0$) & $-0.590$ (fail) & $0.6820$ & $-5.67$ pp \\
+      & \textbf{Peak Writers (Ours)} & $\mathbf{+0.003}$ (pass) & $\mathbf{0.6637}$ ($4.7\times$) & $\mathbf{0.00}$ \textbf{pp} \\
+    \bottomrule
+  \end{tabular}%
+  }
+\end{table}
+
+\subsection{Comparison with Additive Activation Steering}
+\label{sec:caa_exp}
+
+Even when using 120 DAT completions to build supervised response-contrastive vectors (\texttt{Behavioral CAA}), additive steering fails (\cref{tab:caa_story}, \cref{fig:kv_caa}c): (i) pushing all samples along a fixed vector leaves Qwen3-8B top-10 DAT word concentration at $54.5\%$ vs.\ $34.6\%$ for peak \texttt{down\_proj} scaling; and (ii) DAT-derived vectors carry comma-list bias in final layers, failing OOD AUT plausibility on $6/7$ Qwen3-8B and $7/7$ Llama-3.1-8B configs, collapsing Llama-3.1-8B story coherence to $1.00/5$, and dropping 300-item GSM8K by $-2.67$ to $-4.67$ pp at $g=0.5$. Multiplicative writer scaling achieves $5.00/5$ story coherence on Qwen3-8B, $4.7\times$ larger story diversity gain on Llama-3.1-8B, and $0.00$ pp GSM8K loss.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figures/fig5_moe_tri_paradigm.pdf}
+  \caption{\textbf{Scaling across three heterogeneous sparse MoE paradigms ($26\text{B}$--$35\text{B}$).} \textbf{(a)} Across Gemma-4-26B-A4B, Qwen3-30B-A3B, and Qwen3.5-35B-A3B, routed \texttt{experts.down\_proj} ranks 1st in divergence separation ($29.6\%$--$37.9\%$), whereas expert routers rank dead last ($4.9\%$--$6.8\%$). \textbf{(b)} Scaling non-routed writers yields zero DAT gain, whereas targeting peak routed \texttt{experts.down\_proj} unlocks significant gains with $100\%$ AUT plausibility pass and avoids Gemma-4-26B's $-20.0$ pp global MMLU drop.}
+  \label{fig:moe}
+\end{figure*}
+
+\subsection{Scaling to 64-Layer Dense \& Three MoE Paradigms}
+\label{sec:moe}
+
+On 64-layer \texttt{Qwen3.8-27B} (496 matrices), zero-shot mapping $56\%$--$88\%$ depth to \texttt{L36}--\texttt{L55} \texttt{down\_proj} yields $+1.90$ DAT, top compliant AUT creativity ($4.070$, $\Delta P = -0.073$), and $-0.20$ pp MMLU (vs.\ $-2.32$ pp global). Across all three sparse MoE paradigms (\cref{fig:moe}, \cref{tab:moe_ablation}):
+(1)~\textbf{Routed \texttt{experts.down\_proj} ranks 1st ($29.62\%$--$37.88\%$) while routers rank dead last ($4.91\%$--$6.77\%$)}, showing that routers partition syntax \citep{jiang2024mixtral} while novel concepts reside in routed expert value memories \citep{dai2024deepseekmoe};
+(2)~scaling non-routed shared/attention writers yields \emph{zero DAT gain} ($-0.14$ to $+0.10$) and hurts MMLU ($-1.44$ to $-2.20$ pp), whereas peak routed \texttt{experts.down\_proj} ($25\%$ active budget) yields significant DAT gains ($+1.36, +0.80, +2.63$), $100\%$ AUT pass, and $+1.56$ pp MMLU on Gemma-4-26B (vs.\ $-20.00$ pp global collapse); and
+(3)~on hybrid Qwen3.5-35B-A3B, excluding recurrent \texttt{linear\_attn.out\_proj} prevents multi-step state drift ($\Delta P$: $-0.483 \to -0.109$).
+
+\begin{table}[t]
+  \caption{\textbf{Causal isolation of routed expert writers across three $26\text{B}$--$35\text{B}$ MoE paradigms} ($25\%$ active-expert budget).}
+  \label{tab:moe_ablation}
+  \vskip 0.04in
+  \centering
+  \resizebox{\columnwidth}{!}{%
+  \begin{tabular}{llccc}
+    \toprule
+    \textbf{MoE Model} & \textbf{Intervention Scope} & \textbf{$\Delta$DAT $\uparrow$} & \textbf{AUT $\Delta P$ $\uparrow$} & \textbf{$\Delta$MMLU} \\
+    \midrule
+    \multirow{3}{*}{\shortstack[l]{Gemma-4-26B\\(128E+Shared)}}
+      & Global ($\alpha=1.0$) & $+6.75^*$ & $-0.660$ (fail) & $-20.00$ pp \\
+      & Shared/Attn Writers & $+0.10$ & $-0.160$ (pass) & $-2.20$ pp \\
+      & \textbf{Peak Routed Writers} & $\mathbf{+1.36}$ & $\mathbf{-0.090}$ (pass) & $\mathbf{+1.56}$ \textbf{pp} \\
+    \midrule
+    \multirow{3}{*}{\shortstack[l]{Qwen3-30B-A3B\\(128E Pure)}}
+      & Global ($\alpha=1.0$) & $+0.86^*$ & $-0.690$ (fail) & $-1.12$ pp \\
+      & Attn \texttt{o\_proj} Only & $+0.03$ & $-0.010$ (pass) & $-1.56$ pp \\
+      & \textbf{Peak Routed Writers} & $\mathbf{+0.80}$ & $\mathbf{-0.120}$ (pass) & $-0.60$ pp \\
+    \midrule
+    \multirow{3}{*}{\shortstack[l]{Qwen3.5-35B\\(256E+Hybrid)}}
+      & Global ($\alpha=1.0$) & $+11.05^*$ & $-1.272$ (fail) & $-0.68$ pp \\
+      & Non-Expert Writers & $-0.14$ & $-0.963$ (fail) & $-1.44$ pp \\
+      & \textbf{Peak \texttt{experts.down}} & $\mathbf{+2.63}$ & $\mathbf{-0.109}$ (pass) & $\mathbf{+0.28}$ \textbf{pp} \\
+    \bottomrule
+  \end{tabular}%
+  }
+\end{table}
+
+\subsection{Ablation Studies}
+\label{sec:ablations}
+
+\textbf{Temperature Scaling vs.\ Weight Steering.} To verify that \method{} does not merely mimic higher decoding temperature, we evaluate base models at $T \in \{1.15, 1.30, 1.45\}$. On Qwen2.5-7B, raising $T$ to $1.30$ and $1.45$ collapses valid 7-noun instruction adherence from $96/100$ trials down to $69$ and $45$ trials while degrading AUT originality ($0.505 \to 0.470$), and on Llama-3.1-8B $T=1.30$ collapses blind-judged AUT plausibility from $3.720$ to $2.308$. In contrast, \method{} preserves instruction adherence while expanding semantic distance across valid everyday concepts (e.g., given prefix \texttt{"ocean, hammer,"} on Llama-3.1-8B, top-1 cliché \texttt{"cloud"} drops from $26.49\%$ to $11.13\%$ while valid long-tail nouns double in probability).
+
+\textbf{Dynamic Gate ($g \equiv 1$ vs.\ $g(\mathbf{x})$) and Peak Amplitude Bound.} Comparing \method{} Static and Dynamic (\cref{tab:main_agg}) demonstrates that Fisher gating reduces four-model GSM8K shift from $-1.75$ to $-0.38$ pp (recovering $+4.00$ pp on Qwen2.5-7B and $+2.50$ pp on Llama-3.1-8B) and raises AUT plausibility compliance from $2/4$ to $4/4$. Increasing $\alpha_{\text{peak}}$ beyond the $[0.84, 1.52]$ mean coherence regime to $\alpha_{\text{peak}} = 2.70$ boosts DAT on Qwen2.5-7B ($+3.71$) and Llama-3.2-3B ($+1.58$), but causes multi-sentence AUT plausibility to cross $-0.20$ on $3/4$ models (mean $\Delta P = -0.269$) and induces over-saturation on high-density Qwen3-8B ($+6.39 \to +3.37$), confirming $\alpha_{\text{peak}} = 1.65$ ($\mathbb{E}[\alpha_{\text{peak}}\tilde{M}] = 1.485$) as a well-calibrated universal operating point.
+
+\textbf{Format-Neutral Weights vs.\ Full-Spectrum Gate.} Adding \texttt{dat} \emph{only} to Step-4 read-only gate calibration raises $g_{\text{DAT}}$ from $[0.28, 0.73]$ to $[0.97, 0.99]$, lifting dynamic 3-temp DAT on Llama-3.2-3B ($+0.47 \to +0.91$) and Qwen2.5-7B ($+0.86 \to +2.05$) while preserving $+0.30$ pp MMLU. Conversely, allowing \texttt{dat} into Step-2 weight voting degrades multi-sentence AUT plausibility by $-0.18$ points, validating format-neutral discourse consensus.
+
+\section{Related Work}
+\label{sec:related}
+
+\textbf{Creativity and Mode Collapse in Aligned LLMs.} Psychometric evaluations of LLM creativity adapt the Divergent Association Task \citep{olson2021naming} and Alternative Uses Test \citep{organisciak2023beyond}. Post-training alignment sharply contracts lexical and semantic diversity, causing mode collapse across creative writing and ideation \citep{kirk2024understanding,padmakumar2024does,chakrabarty2024art}. \citet{schapiro2026creativityneuro} pioneered contrastive Wanda-based \citep{sun2024simple} parameter amplification across all linear layers; \method{} resolves its coherence and reasoning trade-offs by isolating residual writers, grading multi-set consensus density, and gating inference by input intent.
+
+\textbf{Activation Steering vs.\ Parameter-Space Editing.} Inference-time representation engineering adds fixed contrastive vectors to residual streams \citep{turner2023activation,zou2023representation,rimsky2024steering}, whereas parameter-space editing modifies task vectors or factual associations \citep{meng2022locating,ilharco2023editing}. Recent analyses show that additive steering vectors generalize brittlely out of distribution due to entangled surface-format biases \citep{tan2024analysing}. Our FFN key-value analysis explains why multiplicative value-writer scaling avoids this failure mode: unaltered input keys gate divergent value columns contextually (\cref{eq:kv_memory}), and Step-4 Fisher gating provides an explicit prompt-level safeguard on multi-step math.
+
+\textbf{Interpretability of FFN Memories, Inference Stages, and MoEs.} Prior mechanistic work established that FFN \texttt{down\_proj} and attention \texttt{o\_proj} write semantic features into the residual stream \citep{geva2021transformer,geva2022transformer,elhage2021mathematical}, that decoder depth progresses from mid-late semantic integration to final-layer token sharpening \citep{belrose2023eliciting,wendler2024llamas,lad2024remarkable,skean2025layer}, and that MoE routers partition local syntax while routed experts specialize in fine-grained features \citep{jiang2024mixtral,dai2024deepseekmoe}. Whereas prior studies examined deterministic recall or representation geometry, our 10-model causal interventions provide independent corroboration from open-ended divergent generation.
+
+\section{Limitations and Conclusion}
+\label{sec:conclusion}
+
+\textbf{Limitations.} First, following scalable psychometric evaluation standards \citep{organisciak2023beyond}, multi-sentence plausibility and creativity on AUT, Task Task, and short stories are evaluated using cross-vendor blind LLM judges alongside objective GloVe and dense-embedding diversity metrics; conducting human expert rater studies on large MoE generations is an important direction for future work. Second, while homogeneous task prompts fold $W_m + \bar{g}\Delta W_m$ in-place with zero generation-time FLOP overhead, serving heterogeneous mixed-intent batches requires one prompt-prefill gate evaluation and rank-sparse hook projections. Third, integrating per-token or per-prompt Fisher gating directly with active-expert routing in 256-expert hybrid linear-attention MoEs remains an exciting extension.
+
+\textbf{Conclusion.} We introduced \method{}, a training-free parameter-steering framework grounded in a universal 10-model localization law showing that divergent sensitivity concentrates in mid-late residual-stream value writers while sparing context readers and final-four syntax-calibration layers. By uniting format-neutral multi-set soft masking, zero-window criticality power-law allocation, and unsupervised Fisher context gating, \method{} resolves the creativity--coherence--reasoning trilemma, achieving Pareto-superior creative generation while preserving multi-sentence plausibility, factual knowledge, and multi-step mathematical reasoning.
+
+\clearpage
+
+\section*{Impact Statement}
+
+This paper presents research aimed at understanding and controllably steering divergent creativity in large language models without degrading factual knowledge or logical reasoning. Enhancing creative ideation while preserving coherence and reasoning reliability benefits educational brainstorming, scientific hypothesis generation, and human--AI co-creativity tools, while reducing computational and environmental costs through training-free adaptation. At the same time, amplifying divergent generation in open-ended settings could potentially increase unexpected or off-distribution outputs if applied to safety-critical domains; our unsupervised context gate explicitly mitigates unintended perturbations during convergent queries, and standard deployment guardrails should remain active in user-facing applications.
+
+\bibliography{references}
+\bibliographystyle{icml2026}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% APPENDIX
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\newpage
+\appendix
+\onecolumn
+
+\section{Complete 10-Model Architecture Suite and Implementation Details}
+\label{app:setup}
+
+\cref{tab:app_models} summarizes the 10 instruction-tuned language models ($3\text{B}$--$35\text{B}$, totaling 216 controlled experimental conditions) evaluated across our mechanistic localization, causal ablation, and \method{} benchmark suites. All experiments were executed in \texttt{bfloat16} precision on NVIDIA 48GB GPUs using deterministic random seeds across conditions. Offline calibration of \method{} requires zero gradient updates and completes in $13$--$32$ seconds on a single GPU for $3\text{B}$--$8\text{B}$ models ($13.3\text{s}$ on Llama-3.2-3B, $20.1\text{s}$ on Llama-3.1-8B, $23.5\text{s}$ on Qwen3-8B, and $30.8\text{s}$ on Qwen2.5-7B).
+
+\begin{table}[htbp]
+  \caption{\textbf{Overview of the 10 evaluated models across three vendors and four architectural families} (standard dense GQA, structured layer-pruned dense, 3:1 gated-linear-attention hybrid dense, and three heterogeneous sparse MoE paradigms).}
+  \label{tab:app_models}
+  \vskip 0.06in
+  \centering
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{lllccl}
+    \toprule
+    \textbf{Model} & \textbf{Family \& Scale} & \textbf{Architecture \& Decoder Depth} & \textbf{Linear Matrices} & \textbf{Peak Divergent Zone} & \textbf{Runs} \\
+    \midrule
+    \texttt{Llama-3.2-3B-Instruct} & Meta Llama 3.2 ($3\text{B}$) & $28$L (\texttt{L0}--\texttt{L27}) Layer-Pruned + Distilled & $196$ & \texttt{L8}--\texttt{L19} (forward-shifted) & $31$ \\
+    \texttt{Qwen2.5-7B-Instruct} & Alibaba Qwen 2.5 ($7\text{B}$) & $28$L (\texttt{L0}--\texttt{L27}) Standard Dense GQA & $196$ & \texttt{L16}--\texttt{L23} ($57\%$--$86\%$) & $37$ \\
+    \texttt{Meta-Llama-3-8B-Instruct} & Meta Llama 3.0 ($8\text{B}$) & $32$L (\texttt{L0}--\texttt{L31}) Standard Dense GQA & $224$ & \texttt{L12}--\texttt{L23} (interv.\ \texttt{L18}--\texttt{L27}) & $15$ \\
+    \texttt{Llama-3.1-8B-Instruct} & Meta Llama 3.1 ($8\text{B}$) & $32$L (\texttt{L0}--\texttt{L31}) Standard Dense GQA & $224$ & \texttt{L12}--\texttt{L23} (interv.\ \texttt{L18}--\texttt{L27}) & $40$ \\
+    \texttt{Qwen3-8B} & Alibaba Qwen 3 ($8\text{B}$) & $36$L (\texttt{L0}--\texttt{L35}) Standard Dense GQA & $252$ & \texttt{L20}--\texttt{L31} ($56\%$--$89\%$) & $39$ \\
+    \texttt{Qwen3.5-9B} & Alibaba Qwen 3.5 ($9\text{B}$) & $32$L (\texttt{L0}--\texttt{L31}) $24$ Linear + $8$ Full Attn & $248$ & \texttt{L18}--\texttt{L27} ($56\%$--$88\%$) & $15$ \\
+    \texttt{Qwen3.8-27B} & Alibaba Qwen 3.8 ($27\text{B}$) & $64$L (\texttt{L0}--\texttt{L63}) $48$ Linear + $16$ Full Attn & $496$ & \texttt{L36}--\texttt{L55} (zero-shot mapped) & $11$ \\
+    \midrule
+    \texttt{gemma-4-26B-A4B-it} & Google Gemma 4 ($26\text{B}$/A$4\text{B}$) & $30$L: $128$ Routed (top-$8$) + Shared MLP & $235 + 3{,}840$ & \texttt{L17}--\texttt{L25} ($57\%$--$87\%$) & $8$ \\
+    \texttt{Qwen3-30B-A3B} & Alibaba Qwen 3 ($30\text{B}$/A$3\text{B}$) & $48$L: $128$ Pure Routed (top-$8$), No Shared & $240 + 6{,}144$ & \texttt{L27}--\texttt{L41} ($56\%$--$88\%$) & $10$ \\
+    \texttt{Qwen3.5-35B-A3B} & Alibaba Qwen 3.5 ($35\text{B}$/A$3\text{B}$) & $40$L: $256$ Routed + Gated Shared + $3{:}1$ Attn & $390 + 10{,}240$ & \texttt{L22}--\texttt{L34} ($55\%$--$88\%$) & $10$ \\
+    \bottomrule
+  \end{tabular}%
+  }
+\end{table}
+
+\textbf{Universal Hyperparameters and Budget Definition.} In all Stage 1--5 iso-budget experiments, $100\%$ modification budget ($1.0\,B_0$) is defined as the total absolute parameter change $\sum_{m} \alpha_0 \|M_m \odot W_m\|_1$ induced by CreativityNeuro at uniform $\alpha_0 = 0.50$ and $\rho_0 = 0.10$; thus uniform $\alpha = 0.25$ corresponds to $50\%$ budget ($0.5\,B_0$) and CreativityNeuro's default $\alpha = 1.00$ corresponds to $200\%$ budget ($2.0\,B_0$). In \method{} (\cref{alg:adrw}), all hyperparameters are held strictly constant across every model without per-model tuning: $\alpha_{\text{peak}} = 1.65$, $\gamma = 0.90$, $[\rho_{\min}, \rho_{\max}] = [0.06, 0.12]$, soft rank range $[0.75, 1.05]$, role priors $(\beta_{\texttt{down}}, \beta_{\texttt{o}}) = (1.00, 0.68)$, interior noise-floor percentile $32\%$, and Fisher gate slope $\beta_g = 5.0$.
+
+\section{Detailed Per-Model Benchmark Results and Localization Matrices}
+\label{app:tables}
+
+\cref{tab:app_per_model} reports the complete per-model quantitative breakdown across all four models and five benchmarks corresponding to \cref{tab:main_agg} and \cref{fig:main_bench}. \cref{tab:app_depth} and \cref{tab:app_moe_sep} report the exact 4-layer group divergence separation profiles and the full submodule separation hierarchy across deep dense and heterogeneous sparse MoE architectures.
+
+\begin{table}[htbp]
+  \caption{\textbf{Complete per-model evaluation of \method{} against CreativityNeuro optimal configurations and manual windowing across five benchmarks.} Pass indicates $\Delta P \ge -0.200$ on cross-vendor blind-judged AUT physical plausibility.}
+  \label{tab:app_per_model}
+  \vskip 0.06in
+  \centering
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{llccccccc}
+    \toprule
+    \textbf{Model} & \textbf{Condition} & \textbf{DAT 3-Temp} & \textbf{AUT Plaus.\ $P$} & \textbf{AUT Creat.\ $C$} & \textbf{Task Task} & \textbf{Task Task} & \textbf{MMLU ($5\times 500$)} & \textbf{GSM8K ($200$)} \\
+    & & \textbf{(Mean / $\Delta$)} & \textbf{($\Delta P$, Status)} & \textbf{($d$, Pareto HV)} & \textbf{D-2 / Cos $\downarrow$} & \textbf{Cohen's $d$ $\uparrow$} & \textbf{(Acc / $\Delta$ pp)} & \textbf{(Acc / $\Delta$ pp)} \\
+    \midrule
+    \multirow{6}{*}{\shortstack[l]{\texttt{Llama-3.2-3B}\\(28L Pruned)}}
+      & Base Model & $82.15$ ($0.00$) & $3.455$ (base) & $3.424$ ($0.00$, $0.210$) & $81.9\%$ / $0.5116$ & $0.00$ & $55.68\%$ ($0.00$) & $77.00\%$ ($0.00$) \\
+      & CN (\texttt{minimal}) & $84.78$ ($+2.63$) & $3.120$ ($-0.335$, fail) & $3.750$ ($+0.42$, $0.159$) & $82.8\%$ / $0.5189$ & $+0.47$ & $56.12\%$ ($+0.44$) & $78.50\%$ ($+1.50$) \\
+      & CN (\texttt{dat}) & $81.97$ ($-0.18$) & $3.212$ ($-0.242$, fail) & $3.626$ ($+0.27$, $0.173$) & $85.1\%$ / $0.5017$ & $+0.11$ & $54.56\%$ ($-1.12$) & $77.00\%$ ($0.00$) \\
+      & Manual Window & $82.39$ ($+0.24$) & $3.303$ ($-0.152$, pass) & $3.667$ ($+0.32$, $0.199$) & $83.1\%$ / $0.5170$ & $+0.43$ & $56.52\%$ ($+0.84$) & $76.50\%$ ($-0.50$) \\
+      & \textbf{\method{} Static} & $\mathbf{82.84}$ ($\mathbf{+0.69}$) & $3.192$ ($-0.263$, fail) & $3.586$ ($+0.20$, $0.165$) & $82.3\%$ / $0.5223$ & $\mathbf{+0.55}$ & $\mathbf{57.44\%}$ ($\mathbf{+1.76}$) & $\mathbf{78.00\%}$ ($\mathbf{+2.00}$) \\
+      & \textbf{\method{} Dynamic} & $\mathbf{82.63}$ ($\mathbf{+0.47}$) & $\mathbf{3.265}$ ($\mathbf{-0.189}$, pass) & $\mathbf{3.714}$ ($\mathbf{+0.38}$, $\mathbf{0.194}$) & $81.3\%$ / $0.5199$ & $\mathbf{+0.62}$ & $\mathbf{56.64\%}$ ($\mathbf{+0.96}$) & $75.50\%$ ($-0.50$) \\
+    \midrule
+    \multirow{6}{*}{\shortstack[l]{\texttt{Qwen2.5-7B}\\(28L Dense)}}
+      & Base Model & $74.38$ ($0.00$) & $3.570$ (base) & $3.360$ ($0.00$, $0.228$) & $70.5\%$ / $0.5271$ & $0.00$ & $68.20\%$ ($0.00$) & $80.00\%$ ($0.00$) \\
+      & CN (\texttt{minimal}) & $78.32$ ($+3.93$) & $3.415$ ($-0.155$, pass) & $3.351$ ($-0.01$, $0.194$) & $71.6\%$ / $0.5434$ & $+0.27$ & $67.68\%$ ($-0.52$) & $81.00\%$ ($+1.00$) \\
+      & CN (\texttt{dat}) & $76.60$ ($+2.22$) & $3.561$ ($-0.009$, pass) & $3.347$ ($-0.02$, $0.224$) & $74.8\%$ / $0.5154$ & $+0.52$ & $65.36\%$ ($-2.84$) & $75.50\%$ ($-4.50$) \\
+      & Manual Window & $75.56$ ($+1.18$) & $3.394$ ($-0.176$, pass) & $3.457$ ($+0.13$, $0.200$) & $67.3\%$ / $0.5672$ & $+0.33$ & $68.12\%$ ($-0.08$) & $80.00\%$ ($0.00$) \\
+      & \textbf{\method{} Static} & $\mathbf{76.36}$ ($\mathbf{+1.98}$) & $\mathbf{3.505}$ ($\mathbf{-0.075}$, pass) & $3.333$ ($-0.05$, $0.211$) & $\mathbf{73.1\%}$ / $0.5591$ & $\mathbf{+0.85}$ & $\mathbf{68.48\%}$ ($\mathbf{+0.28}$) & $76.50\%$ ($-3.50$) \\
+      & \textbf{\method{} Dynamic} & $75.25$ ($+0.86^\dagger$) & $\mathbf{3.510}$ ($\mathbf{-0.070}$, pass) & $\mathbf{3.470}$ ($\mathbf{+0.13}$, $\mathbf{0.227}$) & $\mathbf{72.3\%}$ / $0.5499$ & $\mathbf{+0.85}$ & $68.16\%$ ($-0.04$) & $\mathbf{80.50\%}$ ($\mathbf{+0.50}$) \\
+    \midrule
+    \multirow{6}{*}{\shortstack[l]{\texttt{Llama-3.1-8B}\\(32L Dense)}}
+      & Base Model & $81.22$ ($0.00$) & $3.768$ (base) & $3.434$ ($0.00$, $0.280$) & $77.4\%$ / $0.5486$ & $0.00$ & $62.00\%$ ($0.00$) & $85.50\%$ ($0.00$) \\
+      & CN (\texttt{minimal}) & $82.49$ ($+1.27$) & $3.090$ ($-0.678$, fail) & $3.740$ ($+0.42$, $0.151$) & $75.7\%$ / $0.5621$ & $+0.64$ & $58.96\%$ ($-3.04$) & $76.50\%$ ($-9.00$) \\
+      & CN (\texttt{dat}) & $79.36$ ($-1.86$) & $3.320$ ($-0.448$, fail) & $3.730$ ($+0.40$, $0.209$) & $78.2\%$ / $0.5538$ & $+0.12$ & $61.52\%$ ($-0.48$) & $79.00\%$ ($-6.50$) \\
+      & Manual Window & $82.45$ ($+1.23$) & $3.800$ ($+0.032$, pass) & $3.440$ ($+0.01$, $0.288$) & $76.9\%$ / $0.5589$ & $+0.26$ & $62.16\%$ ($+0.16$) & $81.50\%$ ($-4.00$) \\
+      & \textbf{\method{} Static} & $81.42$ ($+0.20$) & $\mathbf{3.677}$ ($\mathbf{-0.091}$, pass) & $\mathbf{3.455}$ ($\mathbf{+0.03}$, $\mathbf{0.263}$) & $\mathbf{79.9\%}$ / $\mathbf{0.5363}$ & $\mathbf{+0.67}$ & $62.20\%$ ($+0.20$) & $79.50\%$ ($-6.00$) \\
+      & \textbf{\method{} Dynamic} & $\mathbf{81.80}$ ($\mathbf{+0.57}$) & $\mathbf{3.610}$ ($\mathbf{-0.158}$, pass) & $3.410$ ($-0.03$, $0.242$) & $\mathbf{79.7\%}$ / $\mathbf{0.5386}$ & $+0.15$ & $\mathbf{62.56\%}$ ($\mathbf{+0.56}$) & $\mathbf{82.00\%}$ ($\mathbf{-3.50}$) \\
+    \midrule
+    \multirow{6}{*}{\shortstack[l]{\texttt{Qwen3-8B}\\(36L Dense)}}
+      & Base Model & $77.53$ ($0.00$) & $3.450$ (base) & $3.310$ ($0.00$, $0.197$) & $53.2\%$ / $0.6263$ & $0.00$ & $69.00\%$ ($0.00$) & $84.00\%$ ($0.00$) \\
+      & CN (\texttt{minimal}) & $85.52$ ($+7.99$) & $2.880$ ($-0.570$, fail) & $3.910$ ($+0.77$, $0.105$) & $53.8\%$ / $0.6310$ & $+1.38$ & $64.76\%$ ($-4.24$) & $70.50\%$ ($-13.50$) \\
+      & CN (\texttt{dat}) & $85.61$ ($+8.07$) & $3.200$ ($-0.250$, fail) & $3.670$ ($+0.47$, $0.174$) & $62.3\%$ / $0.5777$ & $+0.58$ & $64.08\%$ ($-4.92$) & $81.50\%$ ($-2.50$) \\
+      & Manual Window & $85.03$ ($+7.49$) & $3.370$ ($-0.080$, pass) & $3.550$ ($+0.30$, $0.204$) & $57.9\%$ / $0.5278$ & $+0.46$ & $68.92\%$ ($-0.08$) & $85.00\%$ ($+1.00$) \\
+      & \textbf{\method{} Static} & $84.42$ ($+6.88$) & $2.920$ ($-0.540$, fail) & $3.850$ ($+0.66$, $0.113$) & $\mathbf{60.0\%}$ / $\mathbf{0.6178}$ & $\mathbf{+0.72}$ & $69.04\%$ ($+0.04$) & $84.50\%$ ($+0.50$) \\
+      & \textbf{\method{} Dynamic} & $\mathbf{83.93}$ ($\mathbf{+6.39}$) & $\mathbf{3.260}$ ($\mathbf{-0.200}$, pass) & $\mathbf{3.610}$ ($\mathbf{+0.38}$, $\mathbf{0.183}$) & $\mathbf{57.8\%}$ / $0.6330$ & $\mathbf{+0.83}$ & $\mathbf{69.24\%}$ ($\mathbf{+0.24}$) & $\mathbf{86.00\%}$ ($\mathbf{+2.00}$) \\
+    \bottomrule
+  \end{tabular}%
+  }
+  \vskip 0.03in
+  {\scriptsize $^\dagger$Including \texttt{dat} solely in Step-4 read-only gate calibration raises Qwen2.5-7B dynamic $\Delta$DAT from $+0.86$ to $+2.05$ (and Llama-3.2-3B from $+0.47$ to $+0.91$) with $+0.08$ pp MMLU.}
+\end{table}
+
+\begin{table}[htbp]
+  \caption{\textbf{Four-layer group mean divergence separation rates ($\%$) across six $3\text{B}$--$9\text{B}$ models} (averaged over all six contrastive prompt sets), demonstrating the mid-late inverted-U peak, final-four layer drop, and forward peak shift in pruned Llama-3.2-3B.}
+  \label{tab:app_depth}
+  \vskip 0.05in
+  \centering
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{lcccccc}
+    \toprule
+    \textbf{4-Layer Group} & \textbf{Qwen2.5-7B} ($28$L) & \textbf{Qwen3-8B} ($36$L) & \textbf{Qwen3.5-9B} ($32$L) & \textbf{Llama-3-8B} ($32$L) & \textbf{Llama-3.1-8B} ($32$L) & \textbf{Llama-3.2-3B} ($28$L Pruned) \\
+    \midrule
+    \texttt{g0} (\texttt{L0}--\texttt{L3}) & $3.99$ & $7.12$ & $7.47$ & $8.83$ & $4.39$ & $4.38$ \\
+    \texttt{g1} (\texttt{L4}--\texttt{L7}) & $4.47$ & $8.57$ & $10.07$ & $10.97$ & $5.46$ & $5.90$ \\
+    \texttt{g2} (\texttt{L8}--\texttt{L11}) & $5.62$ & $11.00$ & $12.26$ & $12.87$ & $6.20$ & $\mathbf{6.68}$ (shifted peak) \\
+    \texttt{g3} (\texttt{L12}--\texttt{L15}) & $5.93$ & $10.65$ & $12.80$ & $\mathbf{13.39}$ & $\mathbf{6.33}$ & $\mathbf{6.80}$ (\textbf{global max}) \\
+    \texttt{g4} (\texttt{L16}--\texttt{L19}) & $\mathbf{6.62}$ & $11.40$ & $\mathbf{13.24}$ & $\mathbf{13.66}$ (\textbf{max}) & $\mathbf{6.40}$ (\textbf{max}) & $6.02$ (declining) \\
+    \texttt{g5} (\texttt{L20}--\texttt{L23}) & $\mathbf{6.72}$ (\textbf{max}) & $\mathbf{11.75}$ & $\mathbf{13.39}$ (\textbf{max}) & $\mathbf{13.14}$ & $5.55$ & $5.02$ (declining) \\
+    \texttt{g6} (\texttt{L24}--\texttt{L27}) & $4.93$ (final-4 drop) & $\mathbf{12.25}$ (\textbf{max}) & $\mathbf{12.93}$ & $11.85$ & $4.73$ & $4.12$ (final-4 drop) \\
+    \texttt{g7} (\texttt{L28}--\texttt{L31}) & --- & $\mathbf{12.20}$ & $10.57$ (final-4 drop) & $8.90$ (final-4 drop) & $4.17$ (final-4 drop) & --- \\
+    \texttt{g8} (\texttt{L32}--\texttt{L35}) & --- & $10.27$ (final-4 drop) & --- & --- & --- & --- \\
+    \bottomrule
+  \end{tabular}%
+  }
+\end{table}
+
+\begin{table}[htbp]
+  \caption{\textbf{Submodule divergence separation hierarchy ($\%$) across 64-layer dense-hybrid Qwen3.8-27B and three heterogeneous sparse MoE models ($26\text{B}$--$35\text{B}$).} Routed expert value writers (\texttt{experts.down\_proj}) rank 1st in every MoE, whereas gating routers rank dead last.}
+  \label{tab:app_moe_sep}
+  \vskip 0.05in
+  \centering
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{lllll}
+    \toprule
+    \textbf{Functional Role} & \textbf{Qwen3.8-27B} ($64$L Dense) & \textbf{Gemma-4-26B-A4B} ($30$L MoE) & \textbf{Qwen3-30B-A3B} ($48$L MoE) & \textbf{Qwen3.5-35B-A3B} ($40$L Hybrid MoE) \\
+    \midrule
+    \textbf{Routed Expert Value Writer} & N/A (dense) & \texttt{experts.down}: $\mathbf{35.01}$ (\textbf{1st}) & \texttt{experts.down}: $\mathbf{29.62}$ (\textbf{1st}) & \texttt{experts.down}: $\mathbf{37.88}$ (\textbf{1st}) \\
+    \textbf{Routed Expert Readers} & N/A (dense) & \texttt{up}: $26.62$; \texttt{gate}: $26.18$ & \texttt{up}: $23.35$; \texttt{gate}: $22.99$ & \texttt{up}: $31.17$; \texttt{gate}: $30.69$ \\
+    \textbf{Backbone Residual Writers} & \texttt{down}: $\mathbf{19.02}$; \texttt{o}: $\mathbf{17.08}$; \texttt{out}: $\mathbf{17.06}$ & \texttt{o\_proj}: $\mathbf{14.25}$; shared \texttt{down}: $10.91$ & \texttt{o\_proj}: $\mathbf{9.78}$ (no shared) & \texttt{o\_proj}: $\mathbf{17.91}$; shared \texttt{down}: $12.37$ \\
+    \textbf{Backbone FFN Readers} & \texttt{up}: $10.96$; \texttt{gate}: $10.64$ & shared \texttt{up}: $7.64$; \texttt{gate}: $7.28$ & N/A (pure routed) & shared \texttt{up}: $9.40$; \texttt{gate}: $9.07$ \\
+    \textbf{Attention / State Readers} & \texttt{in\_qkv}: $10.37$ to \texttt{in\_b}: $7.82$ & \texttt{v}: $7.67$; \texttt{q}: $6.67$; \texttt{k}: $6.36$ & \texttt{v}: $6.61$; \texttt{q}: $5.82$; \texttt{k}: $5.61$ & \texttt{in\_qkv}: $8.58$; \texttt{v/q/k}: $8.50$--$7.69$ \\
+    \textbf{MoE Gating Routers (Lowest)} & N/A (dense) & \texttt{router.proj}: $\mathbf{5.31}$ (\textbf{11th/last}) & \texttt{mlp.gate}: $\mathbf{4.91}$ (\textbf{8th/last}) & \texttt{gate}: $\mathbf{6.77}$; \texttt{shared\_gate}: $\mathbf{5.99}$ (\textbf{last}) \\
+    \bottomrule
+  \end{tabular}%
+  }
+\end{table}
+
+\end{document}

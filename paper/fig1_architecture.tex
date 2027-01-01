@@ -47,8 +47,8 @@
   % LEFT PANEL (a): PRIOR UNIFORM PARAMETER STEERING (x: 0.0 -> 7.25)
   % =========================================================================
   \filldraw[panelbox, fill=cRedLight!55, draw=cVerm!75] (0.0, 0.0) rectangle (7.25, 7.88);
-  \node[anchor=west, font=\fontsize{8.5}{10.0}\selectfont\bfseries, text=cRedDark] at (0.24, 7.50)
-    {(a) Prior Uniform Steering (CreativityNeuro)};
+  \node[anchor=west, font=\fontsize{8.3}{9.8}\selectfont\bfseries, text=cRedDark] at (0.22, 7.50)
+    {(a) Uniform Creativity Steering (CreativityNeuro)};
 
   % --- Card A1: Single-set trial & all-7-matrix perturbation ---
   \filldraw[priorcard] (0.22, 5.32) rectangle (7.03, 7.12);
@@ -128,13 +128,13 @@
 
 
   % =========================================================================
-  % RIGHT PANEL (b): PROPOSED 4-STEP ADRW FRAMEWORK (x: 7.55 -> 24.75)
+  % RIGHT PANEL (b): PROPOSED 4-STEP ADRW CREATIVITY STEERING (x: 7.55 -> 24.75)
   % =========================================================================
   \filldraw[panelbox, fill=cBlueLight!55, draw=cBlue!80] (7.55, 0.0) rectangle (24.75, 7.88);
-  \node[anchor=west, font=\fontsize{8.8}{10.2}\selectfont\bfseries, text=cBlueDark] at (7.80, 7.50)
-    {(b) Proposed ADRW Framework (Ours)};
-  \node[anchor=east, font=\fontsize{6.8}{8.0}\selectfont\bfseries, text=cGreenDark] at (24.52, 7.50)
-    {Zero Training $\cdot$ Zero Manual Windows $\cdot$ Zero Tuning};
+  \node[anchor=west, font=\fontsize{8.5}{10.0}\selectfont\bfseries, text=cBlueDark] at (7.80, 7.50)
+    {(b) Creative Steering via Adaptive Residual Writers (ADRW, Ours)};
+  \node[anchor=east, font=\fontsize{6.6}{7.8}\selectfont\bfseries, text=cGreenDark] at (24.52, 7.50)
+    {Training-Free Creativity $\cdot$ Zero Manual Windows};
 
   % -------------------------------------------------------------------------
   % STAGE 1: Writer Subspace & Format-Neutral Pass (x: 7.80 -> 11.75)
@@ -142,13 +142,13 @@
   \filldraw[stagecard] (7.80, 1.04) rectangle (11.75, 7.12);
   \fill[cBlue, rounded corners=3pt] (7.80, 6.62) rectangle (11.75, 7.12);
   \fill[cBlue] (7.80, 6.62) rectangle (11.75, 6.80);
-  \node[font=\fontsize{7.8}{9.0}\selectfont\bfseries, text=white] at (9.775, 6.87)
-    {Step 1: Writer Subspace};
+  \node[font=\fontsize{7.5}{8.8}\selectfont\bfseries, text=white] at (9.775, 6.87)
+    {1. Creative Writer Subspace};
 
   % S=5 Format-neutral sets badge + held-out dat
   \filldraw[rounded corners=2.5pt, fill=cBlueLight, draw=cBlue!55, line width=0.6pt] (7.96, 5.62) rectangle (10.46, 6.44);
-  \node[font=\fontsize{6.1}{7.1}\selectfont\bfseries, text=cBlueDark, align=center] at (9.21, 6.03)
-    {$S=5$ Discourse Sets\\{\normalfont\fontsize{4.8}{5.6}\selectfont \texttt{story,idea,open,prob,min}}};
+  \node[font=\fontsize{5.9}{6.9}\selectfont\bfseries, text=cBlueDark, align=center] at (9.21, 6.03)
+    {$S=5$ Creative Sets\\{\normalfont\fontsize{4.8}{5.6}\selectfont \texttt{story,idea,open,prob,min}}};
   \filldraw[rounded corners=2.5pt, fill=cRedLight, draw=cVerm!65, line width=0.6pt] (10.54, 5.62) rectangle (11.58, 6.44);
   \node[font=\fontsize{5.6}{6.5}\selectfont, text=cRedDark, align=center] at (11.06, 6.03)
     {No \texttt{dat}\\{\fontsize{4.8}{5.5}\selectfont $0\%$ overlap}};
@@ -190,11 +190,11 @@
   \filldraw[stagecard] (12.12, 1.04) rectangle (16.07, 7.12);
   \fill[cBlue, rounded corners=3pt] (12.12, 6.62) rectangle (16.07, 7.12);
   \fill[cBlue] (12.12, 6.62) rectangle (16.07, 6.80);
-  \node[font=\fontsize{7.8}{9.0}\selectfont\bfseries, text=white] at (14.095, 6.87)
-    {Step 2: Consensus Soft Mask};
+  \node[font=\fontsize{7.4}{8.8}\selectfont\bfseries, text=white] at (14.095, 6.87)
+    {2. Creative Consensus Mask};
 
-  \node[font=\fontsize{6.8}{7.8}\selectfont\bfseries, text=cSlateDark] at (14.095, 6.26)
-    {Multi-Set Vote \& Soft Mask $\tilde{M}_m$};
+  \node[font=\fontsize{6.5}{7.6}\selectfont\bfseries, text=cSlateDark] at (14.095, 6.26)
+    {Cross-Genre Creative Hubs $\tilde{M}_m$};
 
   % Explicit 6x6 soft-mask matrix cells
   \foreach \r in {0,...,5} {
@@ -258,11 +258,11 @@
   \filldraw[stagecard] (16.44, 1.04) rectangle (20.39, 7.12);
   \fill[cGreen, rounded corners=3pt] (16.44, 6.62) rectangle (20.39, 7.12);
   \fill[cGreen] (16.44, 6.62) rectangle (20.39, 6.80);
-  \node[font=\fontsize{7.8}{9.0}\selectfont\bfseries, text=white] at (18.415, 6.87)
-    {Step 3: Zero-Window Gain};
+  \node[font=\fontsize{7.5}{8.8}\selectfont\bfseries, text=white] at (18.415, 6.87)
+    {3. Creative Depth Profile};
 
-  \node[font=\fontsize{6.8}{7.8}\selectfont\bfseries, text=cSlateDark] at (18.415, 6.26)
-    {Auto-Tracked Depth Gain $\alpha_m^{\text{free}}$};
+  \node[font=\fontsize{6.5}{7.6}\selectfont\bfseries, text=cSlateDark] at (18.415, 6.26)
+    {Conceptual Peak vs.\ Syntax Drop};
 
   % Mini Axes for Depth Envelope & Pruned Peak Shift
   \fill[cFrozen!85] (16.82, 3.82) rectangle (17.46, 5.84);
@@ -316,11 +316,11 @@
   \filldraw[stagecard] (20.76, 1.04) rectangle (24.58, 7.12);
   \fill[cGreen, rounded corners=3pt] (20.76, 6.62) rectangle (24.58, 7.12);
   \fill[cGreen] (20.76, 6.62) rectangle (24.58, 6.80);
-  \node[font=\fontsize{7.8}{9.0}\selectfont\bfseries, text=white] at (22.67, 6.87)
-    {Step 4: Fisher Context Gate};
+  \node[font=\fontsize{7.5}{8.8}\selectfont\bfseries, text=white] at (22.67, 6.87)
+    {4. Intent-Gated Creativity};
 
   \node[font=\fontsize{6.1}{7.2}\selectfont\bfseries, text=cSlateDark] at (22.67, 6.26)
-    {Whitened Gate $g(\mathbf{x}) \in [0, 1]$};
+    {Creative vs.\ Convergent Gate $g(\mathbf{x})$};
 
   % Mini Sigmoid Gate & Two-Cluster Separation Plot
   \draw[-{Latex[length=1.3mm]}, cSlateDark, line width=0.65pt] (21.14, 4.04) -- (24.34, 4.04);
@@ -355,17 +355,17 @@
 
   % Two outcome pills inside Stage 4
   \filldraw[rounded corners=2.5pt, fill=cGreenLight, draw=cGreen, line width=0.6pt] (20.96, 2.12) rectangle (24.38, 2.74);
-  \node[font=\fontsize{5.3}{6.3}\selectfont\bfseries, text=cGreenDark, align=center] at (22.67, 2.43)
-    {Creative ($g \!\approx\! 0.9$): Writer Boost};
+  \node[font=\fontsize{5.2}{6.1}\selectfont\bfseries, text=cGreenDark, align=center] at (22.67, 2.43)
+    {Creative ($g \!\approx\! 0.9$): $2.1\times$ Long-Tail};
 
   \filldraw[rounded corners=2.5pt, fill=cBlueLight, draw=cBlue, line width=0.6pt] (20.96, 1.30) rectangle (24.38, 1.92);
-  \node[font=\fontsize{5.2}{6.2}\selectfont\bfseries, text=cBlueDark, align=center] at (22.67, 1.61)
-    {Math / Fact ($g \!\approx\! 0.05$): Base Intact};
+  \node[font=\fontsize{5.2}{6.1}\selectfont\bfseries, text=cBlueDark, align=center] at (22.67, 1.61)
+    {Math / Fact ($g \!\approx\! 0.05$): CoT Intact};
 
   % Bottom Outcome Banner for ADRW
   \filldraw[rounded corners=3pt, fill=cBlueDark, draw=cBlueDark] (7.80, 0.20) rectangle (24.58, 0.84);
-  \node[font=\fontsize{7.4}{8.4}\selectfont\bfseries, text=white] at (16.19, 0.52)
-    {Resolves Trilemma: Task Task $d = +0.70$ $\cdot$ $4/4$ ($100\%$) AUT Pass $\cdot$ $+0.43\text{ pp}$ MMLU $\cdot$ Cuts $92.4\%$ GSM8K Loss};
+  \node[font=\fontsize{7.2}{8.2}\selectfont\bfseries, text=white] at (16.19, 0.52)
+    {Coherent Creativity: Clich\'e $-16.1\text{ pp}$ $\cdot$ Task Task $d = +0.70$ $\cdot$ $100\%$ AUT Pass $\cdot$ $-92.4\%$ GSM8K Loss};
 
 \end{tikzpicture}
 \end{document}

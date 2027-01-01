@@ -1,0 +1,371 @@
+\RequirePackage{fix-cm}
+\documentclass{article}
+\usepackage[paperwidth=25.20cm,paperheight=8.35cm,margin=0.15cm]{geometry}
+\pagestyle{empty}
+\renewcommand{\ttdefault}{cmtt}
+\renewcommand{\sfdefault}{cmss}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{amsmath,amssymb}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,fit,backgrounds,shapes.geometric}
+
+% Okabe-Ito & clean academic palette
+\definecolor{cBlue}{HTML}{0072B2}
+\definecolor{cBlueDark}{HTML}{0B4F7C}
+\definecolor{cBlueLight}{HTML}{EBF5FB}
+\definecolor{cSky}{HTML}{56B4E9}
+\definecolor{cGreen}{HTML}{009E73}
+\definecolor{cGreenDark}{HTML}{065F46}
+\definecolor{cGreenLight}{HTML}{ECFDF5}
+\definecolor{cVerm}{HTML}{D55E00}
+\definecolor{cRedDark}{HTML}{991B1B}
+\definecolor{cRedLight}{HTML}{FEF2F2}
+\definecolor{cOrange}{HTML}{E69F00}
+\definecolor{cSlate}{HTML}{64748B}
+\definecolor{cSlateDark}{HTML}{1E293B}
+\definecolor{cGrayBg}{HTML}{F8FAFC}
+\definecolor{cGrayBorder}{HTML}{CBD5E1}
+\definecolor{cFrozen}{HTML}{E2E8F0}
+
+\tikzset{
+  panelbox/.style={rounded corners=5pt, line width=1.0pt},
+  stagecard/.style={rounded corners=4pt, fill=white, draw=cGrayBorder, line width=0.8pt},
+  priorcard/.style={rounded corners=3.5pt, fill=white, draw=cVerm!55, line width=0.75pt},
+  flowarr/.style={-{Latex[length=2.4mm,width=1.7mm]}, line width=1.15pt, draw=cBlue},
+  priorarr/.style={-{Latex[length=2.1mm,width=1.5mm]}, line width=1.0pt, draw=cVerm},
+  modfrozen/.style={rounded corners=2pt, fill=cFrozen, draw=cSlate!85, line width=0.6pt, font=\fontsize{6.6}{7.4}\selectfont, text=cSlateDark, align=center},
+  modwriter/.style={rounded corners=2pt, fill=cBlue!16, draw=cBlue, line width=0.95pt, font=\fontsize{6.8}{7.6}\selectfont\bfseries, text=cBlueDark, align=center},
+  modbad/.style={rounded corners=1.8pt, fill=cRedLight, draw=cVerm, line width=0.7pt, font=\fontsize{6.6}{7.2}\selectfont\bfseries, text=cRedDark, align=center},
+  pill/.style={rounded corners=2.5pt, inner xsep=4pt, inner ysep=2.2pt, font=\fontsize{6.6}{7.4}\selectfont\bfseries, align=center}
+}
+
+\begin{document}
+\noindent\begin{tikzpicture}[x=1cm, y=1cm]
+  \useasboundingbox (-0.06, -0.06) rectangle (24.84, 7.96);
+
+  % =========================================================================
+  % LEFT PANEL (a): PRIOR UNIFORM PARAMETER STEERING (x: 0.0 -> 7.25)
+  % =========================================================================
+  \filldraw[panelbox, fill=cRedLight!55, draw=cVerm!75] (0.0, 0.0) rectangle (7.25, 7.88);
+  \node[anchor=west, font=\fontsize{8.5}{10.0}\selectfont\bfseries, text=cRedDark] at (0.24, 7.50)
+    {(a) Prior Uniform Steering (CreativityNeuro)};
+
+  % --- Card A1: Single-set trial & all-7-matrix perturbation ---
+  \filldraw[priorcard] (0.22, 5.32) rectangle (7.03, 7.12);
+  \node[anchor=north west, font=\fontsize{7.8}{9.0}\selectfont\bfseries, text=cRedDark] at (0.36, 7.00)
+    {1. Single-Set Trial \& All-Submodule Perturbation};
+
+  % Mini 1-of-6 prompt stack
+  \foreach \k/\col/\lw in {0/cGrayBorder/0.5, 1/cGrayBorder/0.5, 2/cVerm/0.9} {
+    \filldraw[rounded corners=1.5pt, fill=white, draw=\col, line width=\lw pt]
+      (0.38+\k*0.09, 5.74+\k*0.09) rectangle (1.76+\k*0.09, 6.40+\k*0.09);
+  }
+  \node[font=\fontsize{5.8}{6.6}\selectfont, text=cRedDark, align=center] at (1.25, 6.25)
+    {1 of 6 Set\\(Trial Pick)};
+  \draw[priorarr, line width=0.85pt] (2.00, 6.18) -- (2.40, 6.18);
+
+  % All 7 matrices hit in red
+  \node[modbad, minimum width=0.96cm, minimum height=0.40cm] at (2.94, 6.42) {Q};
+  \node[modbad, minimum width=0.96cm, minimum height=0.40cm] at (4.04, 6.42) {K};
+  \node[modbad, minimum width=0.96cm, minimum height=0.40cm] at (5.14, 6.42) {V};
+  \node[modbad, minimum width=0.96cm, minimum height=0.40cm] at (6.24, 6.42) {O};
+  \node[modbad, minimum width=1.32cm, minimum height=0.40cm] at (3.12, 5.90) {Gate};
+  \node[modbad, minimum width=1.32cm, minimum height=0.40cm] at (4.58, 5.90) {Up};
+  \node[modbad, minimum width=1.32cm, minimum height=0.40cm] at (6.04, 5.90) {Down};
+  \node[anchor=west, font=\fontsize{6.5}{7.4}\selectfont, text=cSlateDark] at (0.36, 5.50)
+    {Perturbs reader keys (\texttt{q/k, gate/up}); \texttt{dat} flips sign on Llama};
+
+  \draw[priorarr] (3.62, 5.30) -- (3.62, 4.98);
+
+  % --- Card A2: Binary 0/1 mask & flat depth gain ---
+  \filldraw[priorcard] (0.22, 3.00) rectangle (7.03, 4.96);
+  \node[anchor=north west, font=\fontsize{7.8}{9.0}\selectfont\bfseries, text=cRedDark] at (0.36, 4.84)
+    {2. Binary $0/1$ Mask \& Flat All-Layer Gain};
+
+  % 4x4 binary 0/1 grid
+  \foreach \r in {0,...,3} {
+    \foreach \c in {0,...,3} {
+      \pgfmathtruncatemacro{\ison}{mod(\r*3+\c*2+1, 5) < 2 ? 1 : 0}
+      \ifnum\ison=1
+        \filldraw[fill=cVerm!85, draw=white, line width=0.4pt] (0.46+\c*0.32, 3.42+\r*0.25) rectangle ++(0.32, 0.25);
+      \else
+        \filldraw[fill=cGrayBg, draw=cGrayBorder, line width=0.4pt] (0.46+\c*0.32, 3.42+\r*0.25) rectangle ++(0.32, 0.25);
+      \fi
+    }
+  }
+  \node[font=\fontsize{6.4}{7.0}\selectfont, text=cSlateDark] at (1.10, 3.20) {Hard $0/1$ ($10\%$)};
+
+  % Flat depth bars across L0..Final-4
+  \fill[cRedLight] (5.54, 3.42) rectangle (6.68, 4.30);
+  \draw[cSlate, line width=0.6pt] (2.28, 3.42) -- (6.76, 3.42);
+  \foreach \i in {0,...,7} {
+    \filldraw[fill=cVerm!75, draw=cRedDark, line width=0.35pt] (2.42+\i*0.53, 3.42) rectangle ++(0.36, 0.68);
+  }
+  \draw[cRedDark, dashed, line width=0.7pt] (2.34, 4.10) -- (6.72, 4.10);
+  \node[font=\fontsize{6.3}{7.0}\selectfont, text=cSlateDark] at (2.75, 3.20) {\texttt{L0}};
+  \node[font=\fontsize{6.3}{7.0}\selectfont, text=cSlateDark] at (4.40, 3.20) {Mid Layers};
+  \node[font=\fontsize{6.3}{7.0}\selectfont\bfseries, text=cRedDark] at (6.12, 3.20) {Final-4};
+  \node[font=\fontsize{6.4}{7.0}\selectfont\bfseries, text=cRedDark] at (4.52, 4.34) {Flat $\alpha$ Disrupts Final-4 Syntax};
+
+  \draw[priorarr] (3.62, 2.98) -- (3.62, 2.66);
+
+  % --- Card A3: Context-blind static rewrite & Trilemma ---
+  \filldraw[priorcard] (0.22, 1.04) rectangle (7.03, 2.64);
+  \node[anchor=north west, font=\fontsize{7.8}{9.0}\selectfont\bfseries, text=cRedDark] at (0.36, 2.52)
+    {3. Context-Blind Static Firing on Reasoning};
+  \node[pill, fill=cGrayBg, draw=cGrayBorder, text=cSlateDark, minimum width=1.65cm] (mathin) at (1.36, 1.76)
+    {Math / Fact\\[-1pt]{\normalfont\fontsize{5.8}{6.4}\selectfont convergent $\mathbf{x}$}};
+  \node[pill, fill=cRedLight, draw=cVerm, text=cRedDark, minimum width=3.85cm] (statw) at (4.76, 1.76)
+    {Always Active: $W + \alpha \Delta W$\\[-1pt]{\normalfont\fontsize{5.8}{6.4}\selectfont fires unconditionally during CoT}};
+  \draw[priorarr, line width=0.85pt] (mathin.east) -- (statw.west);
+  \node[anchor=west, font=\fontsize{6.5}{7.4}\selectfont, text=cSlateDark] at (0.36, 1.22)
+    {Static weight edit degrades multi-step math \& factual recall};
+
+  % Outcome Banner
+  \filldraw[rounded corners=3pt, fill=cRedDark!92, draw=cRedDark] (0.22, 0.20) rectangle (7.03, 0.84);
+  \node[font=\fontsize{6.1}{7.2}\selectfont\bfseries, text=white] at (3.625, 0.52)
+    {Trilemma: $1/4$ AUT Pass $\cdot$ Llama DAT $<0$ $\cdot$ GSM8K $-13.5\text{ pp}$};
+
+
+  % =========================================================================
+  % RIGHT PANEL (b): PROPOSED 4-STEP ADRW FRAMEWORK (x: 7.55 -> 24.75)
+  % =========================================================================
+  \filldraw[panelbox, fill=cBlueLight!55, draw=cBlue!80] (7.55, 0.0) rectangle (24.75, 7.88);
+  \node[anchor=west, font=\fontsize{8.8}{10.2}\selectfont\bfseries, text=cBlueDark] at (7.80, 7.50)
+    {(b) Proposed ADRW Framework (Ours)};
+  \node[anchor=east, font=\fontsize{6.8}{8.0}\selectfont\bfseries, text=cGreenDark] at (24.52, 7.50)
+    {Zero Training $\cdot$ Zero Manual Windows $\cdot$ Zero Tuning};
+
+  % -------------------------------------------------------------------------
+  % STAGE 1: Writer Subspace & Format-Neutral Pass (x: 7.80 -> 11.75)
+  % -------------------------------------------------------------------------
+  \filldraw[stagecard] (7.80, 1.04) rectangle (11.75, 7.12);
+  \fill[cBlue, rounded corners=3pt] (7.80, 6.62) rectangle (11.75, 7.12);
+  \fill[cBlue] (7.80, 6.62) rectangle (11.75, 6.80);
+  \node[font=\fontsize{7.8}{9.0}\selectfont\bfseries, text=white] at (9.775, 6.87)
+    {Step 1: Writer Subspace};
+
+  % S=5 Format-neutral sets badge + held-out dat
+  \filldraw[rounded corners=2.5pt, fill=cBlueLight, draw=cBlue!55, line width=0.6pt] (7.96, 5.62) rectangle (10.46, 6.44);
+  \node[font=\fontsize{6.1}{7.1}\selectfont\bfseries, text=cBlueDark, align=center] at (9.21, 6.03)
+    {$S=5$ Discourse Sets\\{\normalfont\fontsize{4.8}{5.6}\selectfont \texttt{story,idea,open,prob,min}}};
+  \filldraw[rounded corners=2.5pt, fill=cRedLight, draw=cVerm!65, line width=0.6pt] (10.54, 5.62) rectangle (11.58, 6.44);
+  \node[font=\fontsize{5.6}{6.5}\selectfont, text=cRedDark, align=center] at (11.06, 6.03)
+    {No \texttt{dat}\\{\fontsize{4.8}{5.5}\selectfont $0\%$ overlap}};
+  \draw[cRedDark, line width=0.8pt] (10.64, 5.70) -- (11.48, 6.36);
+
+  % Residual Stream & Frozen Readers vs Active Writers Architecture Diagram
+  \draw[-{Latex[length=1.8mm]}, line width=1.3pt, draw=cSlateDark] (8.24, 2.08) -- (8.24, 5.42);
+  \node[rotate=90, font=\fontsize{6.5}{7.4}\selectfont\bfseries, text=cSlateDark] at (8.01, 3.75)
+    {Residual Stream $\mathbf{h}^{(\ell)}$};
+
+  % Attention Sub-block
+  \filldraw[rounded corners=2.5pt, fill=cGrayBg, draw=cGrayBorder, line width=0.6pt] (8.46, 3.86) rectangle (11.56, 5.38);
+  \node[anchor=north west, font=\fontsize{6.4}{7.2}\selectfont\bfseries, text=cSlate] at (8.56, 5.32) {Self-Attention Block};
+  \node[modfrozen, minimum width=1.06cm, minimum height=0.52cm] (qkv) at (9.22, 4.54) {\texttt{q, k, v}\\[-1pt]{\fontsize{5.6}{6.2}\selectfont frozen}};
+  \node[modwriter, minimum width=1.24cm, minimum height=0.56cm] (oproj) at (10.74, 4.54) {\texttt{o\_proj}\\[-1pt]{\normalfont\fontsize{5.6}{6.2}\selectfont writer}};
+  \draw[-{Latex[length=1.4mm]}, cSlate, line width=0.7pt] (8.24, 4.54) -- (qkv.west);
+  \draw[-{Latex[length=1.4mm]}, cSlate, line width=0.7pt] (qkv.east) -- (oproj.west);
+  \draw[-{Latex[length=1.5mm]}, cBlue, line width=1.0pt] (oproj.south) -- (10.74, 4.02) -- (8.24, 4.02);
+
+  % SwiGLU FFN Sub-block
+  \filldraw[rounded corners=2.5pt, fill=cGrayBg, draw=cGrayBorder, line width=0.6pt] (8.46, 2.12) rectangle (11.56, 3.68);
+  \node[anchor=north west, font=\fontsize{6.4}{7.2}\selectfont\bfseries, text=cSlate] at (8.56, 3.62) {SwiGLU Key-Value FFN};
+  \node[modfrozen, minimum width=1.16cm, minimum height=0.54cm] (gu) at (9.24, 2.82) {\texttt{gate, up}\\[-1pt]{\fontsize{5.6}{6.2}\selectfont key $m(\mathbf{x})$}};
+  \node[modwriter, minimum width=1.28cm, minimum height=0.58cm] (dproj) at (10.76, 2.82) {\texttt{down\_proj}\\[-1pt]{\normalfont\fontsize{5.6}{6.2}\selectfont value $\mathbf{v}_i$}};
+  \draw[-{Latex[length=1.4mm]}, cSlate, line width=0.7pt] (8.24, 2.82) -- (gu.west);
+  \draw[-{Latex[length=1.4mm]}, cSlate, line width=0.7pt] (gu.east) -- (dproj.west);
+  \draw[-{Latex[length=1.5mm]}, cBlue, line width=1.0pt] (dproj.south) -- (10.76, 2.26) -- (8.24, 2.26);
+
+  % Stage 1 takeaway footer
+  \node[font=\fontsize{6.6}{7.8}\selectfont, text=cSlateDark, align=center] at (9.775, 1.54)
+    {$\mathcal{W} = \{\texttt{down\_proj}, \texttt{o\_proj}\}$\\Intact keys prevent factual misfire};
+
+  % Arrow Stage 1 -> Stage 2
+  \draw[flowarr] (11.78, 4.08) -- (12.10, 4.08);
+
+  % -------------------------------------------------------------------------
+  % STAGE 2: Natural-Density Consensus Soft Mask (x: 12.12 -> 16.07)
+  % -------------------------------------------------------------------------
+  \filldraw[stagecard] (12.12, 1.04) rectangle (16.07, 7.12);
+  \fill[cBlue, rounded corners=3pt] (12.12, 6.62) rectangle (16.07, 7.12);
+  \fill[cBlue] (12.12, 6.62) rectangle (16.07, 6.80);
+  \node[font=\fontsize{7.8}{9.0}\selectfont\bfseries, text=white] at (14.095, 6.87)
+    {Step 2: Consensus Soft Mask};
+
+  \node[font=\fontsize{6.8}{7.8}\selectfont\bfseries, text=cSlateDark] at (14.095, 6.26)
+    {Multi-Set Vote \& Soft Mask $\tilde{M}_m$};
+
+  % Explicit 6x6 soft-mask matrix cells
+  \foreach \r in {0,...,5} {
+    \foreach \ci in {0,...,5} {
+      \filldraw[fill=cGrayBg, draw=cGrayBorder, line width=0.4pt]
+        (12.56+\ci*0.41, 3.68+\r*0.38) rectangle ++(0.41, 0.38);
+    }
+  }
+  \foreach \r/\ci/\v in {
+    5/1/2, 5/3/5, 5/5/1,
+    4/0/1, 4/2/4, 4/5/3,
+    3/1/5, 3/3/2, 3/4/4,
+    2/0/3, 2/3/5, 2/5/1,
+    1/1/1, 1/2/3, 1/4/2, 1/5/5,
+    0/1/4, 0/3/1, 0/5/2
+  } {
+    \ifnum\v=1
+      \filldraw[fill=cSky!25, draw=cGrayBorder, line width=0.4pt] (12.56+\ci*0.41, 3.68+\r*0.38) rectangle ++(0.41, 0.38);
+    \fi
+    \ifnum\v=2
+      \filldraw[fill=cSky!52, draw=cBlue!40, line width=0.4pt] (12.56+\ci*0.41, 3.68+\r*0.38) rectangle ++(0.41, 0.38);
+    \fi
+    \ifnum\v=3
+      \filldraw[fill=cBlue!55, draw=cBlue!70, line width=0.4pt] (12.56+\ci*0.41, 3.68+\r*0.38) rectangle ++(0.41, 0.38);
+    \fi
+    \ifnum\v=4
+      \filldraw[fill=cBlue!80, draw=cBlueDark, line width=0.4pt] (12.56+\ci*0.41, 3.68+\r*0.38) rectangle ++(0.41, 0.38);
+      \node[font=\fontsize{5.6}{6.0}\selectfont\bfseries, text=white] at (12.765+\ci*0.41, 3.87+\r*0.38) {4};
+    \fi
+    \ifnum\v=5
+      \filldraw[fill=cBlueDark, draw=cBlueDark, line width=0.4pt] (12.56+\ci*0.41, 3.68+\r*0.38) rectangle ++(0.41, 0.38);
+      \node[font=\fontsize{5.8}{6.2}\selectfont\bfseries, text=white] at (12.765+\ci*0.41, 3.87+\r*0.38) {5};
+    \fi
+  }
+
+  % Vertical soft-scale legend bar [0.75, 1.05]
+  \fill[cSky!30] (15.22, 3.68) rectangle (15.42, 4.25);
+  \fill[cSky!60] (15.22, 4.25) rectangle (15.42, 4.82);
+  \fill[cBlue!70] (15.22, 4.82) rectangle (15.42, 5.39);
+  \fill[cBlueDark] (15.22, 5.39) rectangle (15.42, 5.96);
+  \draw[cSlate, line width=0.45pt] (15.22, 3.68) rectangle (15.42, 5.96);
+  \node[anchor=west, font=\fontsize{5.8}{6.4}\selectfont\bfseries, text=cBlueDark] at (15.45, 5.88) {$1.05$};
+  \node[anchor=west, font=\fontsize{5.8}{6.4}\selectfont, text=cSlateDark] at (15.45, 3.76) {$0.75$};
+
+  % Equations & Natural-Density Matching
+  \filldraw[rounded corners=2.5pt, fill=cBlueLight!70, draw=cBlue!40, line width=0.55pt] (12.30, 2.12) rectangle (15.89, 3.44);
+  \node[font=\fontsize{5.8}{7.3}\selectfont, text=cSlateDark, align=center] at (14.095, 2.78)
+    {$U_{m,ij} = v_{m,ij}^{1.35}|W_{m,ij}|g_{m,j}^{\text{col}}$\\
+     Natural density $\rho_m^{\text{post}} = \bar{d}_m \rho_m^{\text{pre}}$\\
+     Soft mask $\tilde{M}_{m,ij} \in [0.75, 1.05]$};
+
+  \node[font=\fontsize{6.6}{7.8}\selectfont, text=cSlateDark, align=center] at (14.095, 1.54)
+    {Matches intrinsic model density\\Eliminates single-set sign reversal};
+
+  % Arrow Stage 2 -> Stage 3
+  \draw[flowarr] (16.10, 4.08) -- (16.42, 4.08);
+
+  % -------------------------------------------------------------------------
+  % STAGE 3: Zero-Window Criticality Gain (x: 16.44 -> 20.39)
+  % -------------------------------------------------------------------------
+  \filldraw[stagecard] (16.44, 1.04) rectangle (20.39, 7.12);
+  \fill[cGreen, rounded corners=3pt] (16.44, 6.62) rectangle (20.39, 7.12);
+  \fill[cGreen] (16.44, 6.62) rectangle (20.39, 6.80);
+  \node[font=\fontsize{7.8}{9.0}\selectfont\bfseries, text=white] at (18.415, 6.87)
+    {Step 3: Zero-Window Gain};
+
+  \node[font=\fontsize{6.8}{7.8}\selectfont\bfseries, text=cSlateDark] at (18.415, 6.26)
+    {Auto-Tracked Depth Gain $\alpha_m^{\text{free}}$};
+
+  % Mini Axes for Depth Envelope & Pruned Peak Shift
+  \fill[cFrozen!85] (16.82, 3.82) rectangle (17.46, 5.84);
+  \fill[cGreenLight] (18.36, 3.82) rectangle (19.56, 5.84);
+  \fill[cRedLight] (19.56, 3.82) rectangle (20.08, 5.84);
+
+  % Axes
+  \draw[-{Latex[length=1.4mm]}, cSlateDark, line width=0.65pt] (16.82, 3.82) -- (20.16, 3.82);
+  \draw[-{Latex[length=1.4mm]}, cSlateDark, line width=0.65pt] (16.82, 3.82) -- (16.82, 5.94);
+
+  % Standard 28L-64L Curve (Blue solid, peaks at 56%-88%)
+  \draw[cBlue, line width=1.45pt]
+    (16.82, 3.84) -- (17.38, 3.84)
+    .. controls (17.82, 3.86) and (18.26, 5.64) .. (18.92, 5.66)
+    .. controls (19.34, 5.66) and (19.48, 4.16) .. (19.62, 3.84)
+    -- (20.06, 3.84);
+
+  % Pruned Llama-3.2-3B Curve (Vermillion dashed, auto-shifted forward to 28%-57%)
+  \draw[cVerm, densely dashed, line width=1.4pt]
+    (16.82, 3.84) -- (17.24, 3.84)
+    .. controls (17.52, 3.92) and (17.74, 5.56) .. (18.10, 5.56)
+    .. controls (18.46, 5.56) and (18.72, 4.10) .. (19.08, 3.84)
+    -- (20.06, 3.84);
+
+  % Shift arrow annotation
+  \draw[-{Latex[length=1.3mm]}, cVerm, line width=0.8pt] (18.78, 5.74) -- (18.20, 5.74);
+  \node[font=\fontsize{5.8}{6.4}\selectfont\bfseries, text=cVerm] at (17.92, 5.94) {Pruned Shift};
+  \node[font=\fontsize{5.8}{6.4}\selectfont\bfseries, text=cBlueDark] at (19.16, 5.94) {Dense};
+
+  % X-axis zone labels
+  \node[font=\fontsize{5.8}{6.4}\selectfont, text=cSlateDark] at (17.14, 3.62) {$0\%$};
+  \node[font=\fontsize{5.8}{6.4}\selectfont, text=cBlueDark] at (18.66, 3.62) {Mid-Late};
+  \node[font=\fontsize{5.8}{6.4}\selectfont\bfseries, text=cRedDark] at (19.82, 3.62) {Final-4};
+
+  % Formula Box
+  \filldraw[rounded corners=2.5pt, fill=cGreenLight!80, draw=cGreen!50, line width=0.55pt] (16.62, 2.12) rectangle (20.21, 3.44);
+  \node[font=\fontsize{5.6}{7.2}\selectfont, text=cSlateDark, align=center] at (18.415, 2.78)
+    {$c(\ell)$ active on $[0.22L, L\!-\!5]$\\
+     $\alpha_m^{\text{free}} = \alpha_{\text{peak}}(q_m / q_{\max})^{\gamma}$\\
+     $\Delta W_m = \alpha_m^{\text{free}}(\tilde{M}_m \odot W_m)$};
+
+  \node[font=\fontsize{6.6}{7.8}\selectfont, text=cSlateDark, align=center] at (18.415, 1.54)
+    {Protects final-4 syntax calibration\\Tracks pruned depth zero-shot};
+
+  % Arrow Stage 3 -> Stage 4
+  \draw[flowarr, draw=cGreen] (20.42, 4.08) -- (20.74, 4.08);
+
+  % -------------------------------------------------------------------------
+  % STAGE 4: Unsupervised Fisher Gate & Dynamic Inference (x: 20.76 -> 24.58)
+  % -------------------------------------------------------------------------
+  \filldraw[stagecard] (20.76, 1.04) rectangle (24.58, 7.12);
+  \fill[cGreen, rounded corners=3pt] (20.76, 6.62) rectangle (24.58, 7.12);
+  \fill[cGreen] (20.76, 6.62) rectangle (24.58, 6.80);
+  \node[font=\fontsize{7.8}{9.0}\selectfont\bfseries, text=white] at (22.67, 6.87)
+    {Step 4: Fisher Context Gate};
+
+  \node[font=\fontsize{6.1}{7.2}\selectfont\bfseries, text=cSlateDark] at (22.67, 6.26)
+    {Whitened Gate $g(\mathbf{x}) \in [0, 1]$};
+
+  % Mini Sigmoid Gate & Two-Cluster Separation Plot
+  \draw[-{Latex[length=1.3mm]}, cSlateDark, line width=0.65pt] (21.14, 4.04) -- (24.34, 4.04);
+  \draw[-{Latex[length=1.3mm]}, cSlateDark, line width=0.65pt] (21.14, 4.04) -- (21.14, 5.88);
+  \draw[cGrayBorder, dashed, line width=0.55pt] (21.14, 5.68) -- (24.26, 5.68);
+  \draw[cSlate, dotted, line width=0.6pt] (22.70, 4.04) -- (22.70, 5.80);
+  \node[font=\fontsize{5.8}{6.2}\selectfont, text=cSlateDark] at (20.98, 5.68) {$1$};
+  \node[font=\fontsize{5.8}{6.2}\selectfont, text=cSlateDark] at (20.98, 4.10) {$0$};
+
+  % Convergent cluster (left, slate dots near g=0)
+  \foreach \px/\py in {21.40/4.16, 21.56/4.24, 21.72/4.14, 21.50/4.32, 21.84/4.20} {
+    \fill[cSlate] (\px, \py) circle (1.6pt);
+  }
+  \node[font=\fontsize{5.8}{6.4}\selectfont\bfseries, text=cSlateDark] at (21.72, 4.58) {Math / Fact};
+
+  % Divergent cluster (right, green dots near g=1)
+  \foreach \px/\py in {23.50/5.58, 23.68/5.50, 23.86/5.62, 24.02/5.52, 23.60/5.44} {
+    \fill[cGreen] (\px, \py) circle (1.6pt);
+  }
+  \node[font=\fontsize{5.8}{6.4}\selectfont\bfseries, text=cGreenDark] at (23.70, 5.18) {Creative};
+
+  % Smooth Sigmoid Curve g(x)
+  \draw[cGreenDark, line width=1.5pt]
+    (21.22, 4.08) .. controls (22.30, 4.10) and (22.46, 4.42) .. (22.70, 4.86)
+                  .. controls (22.94, 5.30) and (23.10, 5.64) .. (24.22, 5.66);
+  \node[font=\fontsize{5.8}{6.4}\selectfont, text=cSlateDark] at (22.72, 3.82) {$z_{\text{mid}}$ (AUROC $0.95$--$0.99$)};
+
+  % Dynamic Weight Modulation Box & Dual Routing
+  \filldraw[rounded corners=2.5pt, fill=cGrayBg, draw=cBlue!50, line width=0.6pt] (20.96, 2.94) rectangle (24.38, 3.54);
+  \node[font=\fontsize{6.0}{7.0}\selectfont\bfseries, text=cBlueDark] at (22.67, 3.24)
+    {$W_m(\mathbf{x}) = W_m + g(\mathbf{x})\Delta W_m$};
+
+  % Two outcome pills inside Stage 4
+  \filldraw[rounded corners=2.5pt, fill=cGreenLight, draw=cGreen, line width=0.6pt] (20.96, 2.12) rectangle (24.38, 2.74);
+  \node[font=\fontsize{5.3}{6.3}\selectfont\bfseries, text=cGreenDark, align=center] at (22.67, 2.43)
+    {Creative ($g \!\approx\! 0.9$): Writer Boost};
+
+  \filldraw[rounded corners=2.5pt, fill=cBlueLight, draw=cBlue, line width=0.6pt] (20.96, 1.30) rectangle (24.38, 1.92);
+  \node[font=\fontsize{5.2}{6.2}\selectfont\bfseries, text=cBlueDark, align=center] at (22.67, 1.61)
+    {Math / Fact ($g \!\approx\! 0.05$): Base Intact};
+
+  % Bottom Outcome Banner for ADRW
+  \filldraw[rounded corners=3pt, fill=cBlueDark, draw=cBlueDark] (7.80, 0.20) rectangle (24.58, 0.84);
+  \node[font=\fontsize{7.4}{8.4}\selectfont\bfseries, text=white] at (16.19, 0.52)
+    {Resolves Trilemma: Task Task $d = +0.70$ $\cdot$ $4/4$ ($100\%$) AUT Pass $\cdot$ $+0.43\text{ pp}$ MMLU $\cdot$ Cuts $92.4\%$ GSM8K Loss};
+
+\end{tikzpicture}
+\end{document}

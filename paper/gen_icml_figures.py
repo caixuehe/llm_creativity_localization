@@ -193,7 +193,7 @@ def make_fig2_adrw_main_bench():
         ("cn_paper_dat", "CreativityNeuro (dat, hatched = AUT fail)", C_ORANGE),
         ("cn_paper_minimal", "CreativityNeuro (minimal, hatched = AUT fail)", C_VERM),
         ("report_hard_window", "Manual Fixed Window (Stage 2)", C_SLATE),
-        ("adrw_v2_5set_static", "ADRW Static (g = 1)", C_GREEN),
+        ("adrw_v2_5set_static", r"ADRW Static ($g \equiv 1$)", C_GREEN),
         ("adrw_v2_5set_dynamic", "ADRW Dynamic (Ours, 4/4 AUT pass)", C_BLUE),
     ]
     xb = np.arange(len(model_order)) * 1.44
@@ -242,7 +242,7 @@ def make_fig2_adrw_main_bench():
         float(np.mean([summary[mk]["conditions"][cid]["aut_blind_judge"]["delta_plausibility"] for mk, _ in model_order]))
         for cid, _ in methods_cd
     ]
-    b1 = ax_c.bar(xc - cw / 2.0, avg_tt_d, cw * 0.92, color=C_GREEN, label="4-Model Mean Task Task Creativity (Cohen's d)")
+    b1 = ax_c.bar(xc - cw / 2.0, avg_tt_d, cw * 0.92, color=C_GREEN, label=r"4-Model Mean Task Task Creativity (Cohen's $d$)")
     b2 = ax_c.bar(xc + cw / 2.0, avg_aut_dp, cw * 0.92, color=C_VERM, label="4-Model Mean AUT Plausibility Change (1-5)")
     ax_c.axhline(-0.20, color=C_VERM, ls=":", lw=1.25, label="Max Allowed AUT Plausibility Drop (-0.20)")
     ax_c.axhline(0.0, color="#334155", lw=0.9)
@@ -446,9 +446,9 @@ def make_fig4_kv_mechanism_caa():
 
     # (c) OOD AUT Plausibility & 300-Item GSM8K Stability vs Additive CAA Steering (Qwen3-8B & Llama-3.1-8B Mean)
     conds_c = [
-        ("Behavioral CAA\n(g = 0.5)", -0.860, -3.67, C_ORANGE),
-        ("Behavioral CAA\n(g = 1.0)", -1.764, -4.00, C_VERM),
-        ("Global Weight\n(alpha = 1.0)", -0.490, -6.00, C_PURPLE),
+        ("Behavioral CAA\n" + r"($g = 0.5$)", -0.860, -3.67, C_ORANGE),
+        ("Behavioral CAA\n" + r"($g = 1.0$)", -1.764, -4.00, C_VERM),
+        ("Global Weight\n" + r"($\alpha = 1.0$)", -0.490, -6.00, C_PURPLE),
         ("Peak Residual\nWriters (Ours)", +0.032, +0.00, C_BLUE),
     ]
     x3 = np.arange(len(conds_c)) * 1.18
@@ -552,7 +552,7 @@ def make_fig5_moe_tri_paradigm():
     b_nr = ax2.bar(x2 - 1.5 * w2, non_routed_dat, w2 * 0.90, color=C_SLATE, label="Non-Routed Writers Only (DAT Shift)")
     b_rt = ax2.bar(x2 - 0.5 * w2, routed_dat, w2 * 0.90, color=C_BLUE, label="Peak Routed experts.down_proj (DAT Shift)")
     b_gm = ax2.bar(x2 + 0.5 * w2, np.clip(global_mmlu, -5.0, 5.0), w2 * 0.90, color=C_VERM, hatch="///",
-                   facecolor="#FFF5F5", edgecolor=C_VERM, label="Global alpha=1.0 MMLU Shift (pp, AUT fail)")
+                   facecolor="#FFF5F5", edgecolor=C_VERM, label=r"Global $\alpha=1.0$ MMLU Shift (pp, AUT fail)")
     b_rm = ax2.bar(x2 + 1.5 * w2, routed_mmlu, w2 * 0.90, color=C_GREEN, label="Peak Routed experts.down_proj MMLU Shift (pp)")
 
     for rect, v in zip(b_nr, non_routed_dat):
@@ -582,9 +582,8 @@ def make_fig5_moe_tri_paradigm():
 
 
 if __name__ == "__main__":
-    make_fig1_method_overview()
     make_fig2_adrw_main_bench()
     make_fig3_two_level_localization()
     make_fig4_kv_mechanism_caa()
     make_fig5_moe_tri_paradigm()
-    print("All 5 ICML English vector PDF figures generated successfully!")
+    print("Figures 2-5 ICML English vector PDF figures generated successfully! (Figure 1 compiled via fig1_architecture.tex)")

@@ -61,7 +61,7 @@ Two training-free paradigms have recently made progress toward controllable crea
 
 \begin{figure*}[t]
   \centering
-  \includegraphics[width=0.90\textwidth]{figures/fig1_method_overview.pdf}
+  \includegraphics[width=0.98\textwidth]{figures/fig1_method_overview.pdf}
   \caption{\textbf{\method{} resolves the structural bottlenecks of uniform parameter steering.} \textbf{(a)} CreativityNeuro \citep{schapiro2026creativityneuro} picks one prompt set by trial, applies binary $0/1$ masks across all seven submodules and all layers (including final-four syntax-calibration layers), and alters weights permanently during reasoning. \textbf{(b)} \method{} targets residual writers, fuses format-neutral multi-set consensus into natural-density soft masks, shapes cross-layer gains via a zero-window criticality envelope that tracks pruned-model shifts, and gates inference with an unsupervised Fisher projection $g(\mathbf{x}) \in [0, 1]$.}
   \label{fig:overview}
 \end{figure*}

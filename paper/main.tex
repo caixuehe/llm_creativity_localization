@@ -55,9 +55,9 @@ Creativity is a defining trait of human intelligence, yet aligned large language
 \section{Introduction}
 \label{sec:intro}
 
-Post-training alignment makes large language models (LLMs) reliable instruction followers, but it also narrows their outputs on open-ended creative tasks \citep{kirk2024understanding,padmakumar2024does,chakrabarty2024art}. Given the Divergent Association Task prompt \texttt{ocean, hammer,}, for example, Llama-3.1-8B puts $26.5\%$ probability on a single common word (\texttt{cloud}). Simply raising decoding temperature does not fix this issue. High temperatures flatten the entire token distribution at random, which breaks grammar and instruction following before producing genuinely novel ideas. How to steer an aligned LLM toward creative generation without retraining—and without hurting its general reasoning—is an important practical problem.
+Post-training alignment makes large language models (LLMs) reliable instruction followers, yet narrows their outputs on open-ended creative tasks \citep{kirk2024understanding,padmakumar2024does,chakrabarty2024art}. Given the Divergent Association Task prompt \texttt{ocean, hammer,}, Llama-3.1-8B puts $26.5\%$ probability on one cliché (\texttt{cloud}). Raising decoding temperature does not fix this: high temperatures flatten the whole token distribution at random, breaking grammar and instruction following before yielding novel ideas. Steering an aligned LLM toward creative generation without retraining or hurting reasoning remains an open problem.
 
-Two recent training-free approaches attempt to solve this problem directly. In activation space, Contrastive Activation Addition \citep[CAA;][]{turner2023activation,zou2023representation,rimsky2024steering} adds a fixed contrastive vector to hidden states during decoding. Because the same vector is added regardless of the current input, vectors extracted from single-word tasks carry surface format habits (such as comma-separated noun lists) that break multi-sentence stories and drift during multi-step reasoning \citep{tan2024analysing}. In weight space, CreativityNeuro \citep{schapiro2026creativityneuro} selects top-$5\%$ or $10\%$ Wanda weights \citep{sun2024simple} on creative prompts, removes overlap with non-creative prompts, and scales the rest by $1 + \alpha$ across \emph{every} matrix and layer.
+Two training-free approaches target this problem directly. In activation space, Contrastive Activation Addition \citep[CAA;][]{turner2023activation,zou2023representation,rimsky2024steering} adds a fixed contrastive vector to hidden states during decoding; because the same vector fires regardless of context, vectors built from single-word tasks carry surface list habits that break multi-sentence stories and drift during reasoning \citep{tan2024analysing}. In weight space, CreativityNeuro \citep{schapiro2026creativityneuro} picks top-$5\%$ or $10\%$ Wanda weights \citep{sun2024simple} on creative prompts, subtracts non-creative overlap, and scales the rest by $1 + \alpha$ across \emph{every} matrix and layer.
 
 \begin{figure*}[t]
   \centering
@@ -66,17 +66,19 @@ Two recent training-free approaches attempt to solve this problem directly. In a
   \label{fig:overview}
 \end{figure*}
 
-When we test CreativityNeuro across modern Qwen and Llama models, we find three clear failure modes (\cref{fig:overview}a). First, scaling all seven matrices per layer alters attention queries/keys (\texttt{q/k\_proj}) and feedforward gates (\texttt{gate/up\_proj}), which hurts factual recall. Second, scaling the final four layers breaks sentence plausibility (failing quality thresholds on $3$ of $4$ models), and binary masks built from a single prompt set even produce negative scores on Llama models. Third, because the weight change is permanent, it still fires when the user asks a math problem, dropping GSM8K accuracy by up to $13.5$ percentage points.
+When we evaluate CreativityNeuro carefully, however, a clear trade-off appears (\cref{fig:overview}a): raising $\alpha$ increases single-word Divergent Association Task (DAT) distance, yet degrades multi-sentence plausibility on the Alternative Uses Test (AUT, failing quality thresholds on $3/4$ models) and drops GSM8K math accuracy by up to $13.5$ percentage points. A natural first remedy is to hold total parameter change fixed and focus amplification on the most sensitive layers. Grouping 28-layer Qwen2.5-7B into seven 4-layer blocks (\texttt{g0}--\texttt{g6}) indeed doubles DAT gains ($+3.41$ to $+4.81$ vs.\ $+1.88$ uniform) when budget concentrates in mid-late blocks \texttt{g4}--\texttt{g5}, whereas final-four block \texttt{g6} hurts (\cref{sec:two_level}). Yet a puzzling failure persists: \emph{every} whole-layer block scheme degrades AUT originality ($0.491 \to 0.447$--$0.457$), and random 3-block subsets match top-block DAT gains while failing on AUT. Scaling all seven matrices of a layer together still mixes helpful and harmful components.
 
-In this paper, we ask a basic question: \emph{which weights in a Transformer actually control creative divergence?} Comparing which top weights activate on creative versus factual prompts across ten models ($3\text{B}$--$35\text{B}$) from Qwen \citep{yang2024qwen25,yang2025qwen3}, Llama \citep{dubey2024llama}, and Gemma reveals a remarkably consistent pattern. Across layer depth, the share of weights uniquely active on creative prompts rises in mid-late layers ($56\%$--$88\%$ depth), drops sharply in the final four layers, and shifts forward ($28\%$--$57\%$) when layers have been pruned. Within each layer, the seven linear matrices follow the \emph{exact same rank order} ($\text{Spearman's } \rho = 1.000$) across every model: residual-stream writers (\texttt{mlp.down\_proj} and \texttt{self\_attn.o\_proj}) always rank at the top, while attention QKV projections rank at the bottom. In Mixture-of-Experts (MoE) models, creativity likewise sits in routed \texttt{experts.down\_proj}, while routers rank dead last.
+To find out why, we measure how much the top weights activated by creative prompts \emph{overlap} with those activated by factual prompts across ten models ($3\text{B}$--$35\text{B}$) from Qwen \citep{yang2024qwen25,yang2025qwen3}, Llama \citep{dubey2024llama}, and Gemma. Two laws hold across every model. Across depth, creative--factual weight overlap is U-shaped: high ($>90\%$) in shallow layers, dropping to a low-overlap valley in mid-late layers ($56\%$--$88\%$ depth, shifting forward to $28\%$--$57\%$ under layer pruning), and rebounding sharply in the final four syntax layers. Within each layer, all seven matrices follow the \emph{exact same rank order} ($\text{Spearman's } \rho = 1.000$): five input-reading matrices (\texttt{q, k, v, gate, up}) share high overlap, whereas the two residual-stream writers (\texttt{mlp.down\_proj} and \texttt{self\_attn.o\_proj}) have the lowest overlap—and thus the largest creative-specific weight share. In Mixture-of-Experts (MoE) models, creative-specific weights likewise sit in routed \texttt{experts.down\_proj}, while routers rank dead last.
 
-This observation has a direct explanation under feedforward key-value memories \citep{geva2021transformer,geva2022transformer}. Input projections (\texttt{gate\_proj}, \texttt{up\_proj}) act as \emph{readers} that match the current context against stored keys, whereas \texttt{down\_proj} columns act as \emph{writers} that add value vectors into the residual stream. If we freeze all readers and scale only mid-late writers, factual prompts still match their original keys and remain undisturbed, while open-ended creative prompts trigger amplified long-tail concepts.
+Feedforward key-value memories \citep{geva2021transformer,geva2022transformer} explain both findings. Input projections (\texttt{gate\_proj}, \texttt{up\_proj}) act as \emph{readers} matching context against keys, whereas \texttt{down\_proj} columns act as \emph{writers} adding values to the residual stream. Peeling away the five high-overlap readers inside mid-late layers immediately resolves our pilot puzzle—boosting DAT while flipping AUT originality positive and keeping MMLU intact.
 
-Based on this observation, we propose \textbf{\method{}}, a dynamic adaptive residual writer (\cref{fig:overview}b) that requires no training, no manual layer windows, and no per-model tuning:
+Turning this insight into a general method still faces three hurdles: the low-overlap valley shifts depth under layer pruning, single-set binary masks are noisy while non-overlap width varies $2\times$ across families, and static edits still fire during math reasoning. We solve all three with \textbf{\method{}}, a training-free dynamic adaptive residual writer (\cref{fig:overview}b) requiring no manual windows and no per-model tuning:
 \begin{itemize}
-  \item \textbf{Empirical observation (\cref{sec:background,sec:motivation,sec:moe}):} Across ten dense, hybrid, layer-pruned, and MoE models ($3\text{B}$--$35\text{B}$, 216 runs), we show that creative divergence concentrates in mid-late residual writers ($\rho = 1.000$) and explain its mechanism via key-value memories and Logit Lens trajectories.
-  \item \textbf{Adaptive localization and dynamic identification (\cref{sec:method}):} Offline, \method{} adaptively identifies creative writer soft masks and smooth depth gains from five-set activation separation without manual windows; online at inference, \method{} dynamically identifies prompt intent via an unsupervised Fisher hidden-state projection ($0.954$--$0.989$ AUROC) that turns amplification on for creative requests and off for math and factual queries.
-  \item \textbf{Consistent gains without trade-offs (\cref{sec:experiments}):} On CreativityNeuro's five benchmarks across four models, \method{} reaches $\text{Cohen's } d = +0.70$ on Task Task creative design, achieves $100\%$ ($4/4$) AUT plausibility pass rate, improves 2,500-item MMLU by $+0.43$ percentage points, and removes $92.4\%$ of GSM8K math degradation.
+  \setlength{\itemsep}{1pt}
+  \setlength{\parskip}{0pt}
+  \item \textbf{From whole-layer puzzle to writer localization (\cref{sec:motivation,sec:moe}):} Starting from our 4-layer block puzzle, we map weight overlap across ten dense, hybrid, pruned, and MoE models ($3\text{B}$--$35\text{B}$, 216 runs), isolate mid-late residual writers ($\rho = 1.000$), and verify their mechanism via key-value memories and Logit Lens.
+  \item \textbf{Adaptive localization and dynamic identification (\cref{sec:method}):} Offline, \method{} uses multi-set non-overlap rates to set soft-mask density and window-free depth gains; online, \method{} projects valley-layer hidden states onto an unsupervised Fisher axis ($0.954$--$0.989$ AUROC) to gate amplification on for creative prompts and off for math and factual queries.
+  \item \textbf{Consistent gains without trade-offs (\cref{sec:experiments}):} Across five benchmarks on four models, \method{} reaches Task Task $\text{Cohen's } d = +0.70$, $100\%$ ($4/4$) AUT plausibility pass rate, $+0.43$ pp on 2,500-item MMLU, and $92.4\%$ reduction in GSM8K math loss.
 \end{itemize}
 
 \section{Background and Model Formulation}
@@ -104,26 +106,28 @@ Here $\mathbf{k}_{g,i}, \mathbf{k}_{u,i}$ are rows of $W_{\text{gate}}^{(\ell)},
   \label{fig:localization}
 \end{figure*}
 
-\subsection{Statistical Observation Across Depth and Submodules}
+\subsection{A Motivating Puzzle and Weight-Overlap Audit}
 \label{sec:two_level}
 
-Notice that if a matrix $W_m$ behaves identically on creative and factual prompts, $T_{m,s}^{\text{div}}$ and $T_{m,s}^{\text{con}}$ overlap almost completely and $D_{m,s}$ is nearly empty. Conversely, if $W_m$ activates distinct pathways on creative prompts, a large fraction of $T_{m,s}^{\text{div}}$ survives after subtracting $T_{m,s}^{\text{con}}$. We measure this fraction directly via the \textbf{divergence separation rate} averaged over $S$ prompt sets:
+\textbf{Why whole-layer grouping is not enough.} On 28-layer Qwen2.5-7B, uniform scaling across $\alpha \in \{0.5, 1.0, 2.0\}$ raises DAT ($+1.88 \to +7.38$) yet drops AUT plausibility ($3.03 \to 2.19$) while leaving objective AUT originality flat ($0.717 \to 0.700$). To test whether reallocating budget across layers fixes this trade-off, we split Qwen2.5-7B into seven 4-layer groups (\texttt{g0}--\texttt{g6}, 28 matrices each) under the same $100\%$ L1 modification budget as uniform $\alpha_0 = 0.50$ (\cref{tab:app_pilot}). Single-group probing shows that shallow/middle groups (\texttt{g0, g2, g3}) and final-four group \texttt{g6} (\texttt{L24}--\texttt{L27}, $-0.40$ DAT) give zero or negative gain, whereas mid-late groups \texttt{g4} (\texttt{L16}--\texttt{L19}, $+0.47$) and \texttt{g5} (\texttt{L20}--\texttt{L23}, $+0.41$) rank 1st and 2nd. Focusing the budget into \texttt{g4} (Scheme A) or top-3 groups (Scheme B) boosts DAT to $+4.81$ and $+3.41$—$1.8\times$--$2.5\times$ uniform scaling ($+1.88$) and well above 7-group equal split (Scheme D, $+0.70$). Yet on multi-sentence AUT, \emph{every} whole-layer scheme reduces originality ($0.491 \to 0.447$--$0.457$) and flexibility ($1.50 \to 1.05$--$1.20$), and even random 3-group subsets containing a mid-late block (Scheme E, $+3.30$) match Scheme B on DAT while failing on AUT. Whole-layer scaling still bundles opposing modules together.
+
+\textbf{Measuring creative--factual weight overlap.} If a matrix $W_m$ uses the same circuitry on creative and factual prompts, $T_{m,s}^{\text{div}}$ and $T_{m,s}^{\text{con}}$ overlap almost completely and $D_{m,s}$ is nearly empty; if $W_m$ routes creative prompts through distinct parameters, its overlap drops and a larger share of $T_{m,s}^{\text{div}}$ survives subtraction. We measure this non-overlap fraction ($1 - \text{overlap}$) via the \textbf{divergence separation rate} over $S$ prompt sets:
 \begin{equation}
   \bar{d}_m = \frac{1}{S} \sum_{s=1}^{S} \frac{\|D_{m,s}\|_0}{\|T_{m,s}^{\text{div}}\|_0}.
   \label{eq:sep_rate}
 \end{equation}
-Measuring $\bar{d}_m$ across all six prompt sets on six $3\text{B}$--$9\text{B}$ models and 64-layer Qwen3.8-27B reveals two simple regularities:
+Measuring $\bar{d}_m$ across all six prompt sets on six $3\text{B}$--$9\text{B}$ models and 64-layer Qwen3.8-27B exposes two structural laws:
 
-\textbf{1.~Mid-late peak and final-four drop across depth.} Across $28$--$64$ layer models (\cref{fig:localization}a), $\bar{d}_m$ is low in shallow layers, peaks in mid-late layers ($56\%$--$88\%$ depth: $12.25\%$ in Qwen3-8B, $13.39\%$ in Qwen3.5-9B, $15.26\%$ in Qwen3.8-27B), and \emph{drops sharply in the final four layers}. In \texttt{Llama-3.2-3B}—which was compressed from 8B by pruning mid-late layers—$\bar{d}_m$ automatically detects that the creative peak has shifted forward to \texttt{L8}--\texttt{L15} ($28.6\%$--$57.1\%$). Scaling only the final four layers on Qwen3.8-27B collapses AUT plausibility to $1.146$ and drops MMLU by $4.20$ pp, matching prior findings that mid-late layers integrate concepts while final layers format syntax \citep{wendler2024llamas,lad2024remarkable,skean2025layer}.
+\textbf{1.~U-shaped overlap (inverted-U $\bar{d}_m$) across depth.} Across $28$--$64$ layer models (\cref{fig:localization}a), $\bar{d}_m$ stays low in shallow layers ($>91\%$ overlap), rises to a broad peak in mid-late layers ($56\%$--$88\%$ depth: $12.25\%$ in Qwen3-8B, $13.39\%$ in Qwen3.5-9B, $15.26\%$ in Qwen3.8-27B), and \emph{drops sharply in the final four layers} ($90\%$--$96\%$ overlap). In \texttt{Llama-3.2-3B}—compressed from 8B by pruning mid-late layers—$\bar{d}_m$ automatically tracks the forward-shifted peak at \texttt{L8}--\texttt{L15} ($28.6\%$--$57.1\%$). Scaling only the final four layers on Qwen3.8-27B collapses AUT plausibility to $1.146$ and drops MMLU by $4.20$ pp, confirming that mid-late layers integrate concepts while final layers format syntax \citep{wendler2024llamas,lad2024remarkable,skean2025layer}.
 
-\textbf{2.~Identical submodule rank order ($\rho = 1.000$).} Across all five standard Qwen and Llama models (\cref{fig:localization}b), the seven matrices follow \emph{the exact same rank order from 1st to 7th} (pairwise Spearman's $\rho = 1.000$). Residual writers \texttt{mlp.down\_proj} (1st, $7.8\%$--$16.5\%$) and \texttt{self\_attn.o\_proj} (2nd, $5.3\%$--$14.1\%$) always sit at the top, FFN readers (\texttt{up}, \texttt{gate}) sit in the middle, and attention QKV readers sit at the bottom ($2.8\%$--$8.7\%$). In hybrid \texttt{Qwen3.5-9B}, the three output writers (\texttt{linear\_attn.out\_proj}, \texttt{mlp.down\_proj}, \texttt{self\_attn.o\_proj}) likewise take the top three spots out of 12 matrix types ($>5.2$ pp above every reader).
+\textbf{2.~Identical submodule rank order ($\rho = 1.000$).} Within every layer across all five standard Qwen and Llama models (\cref{fig:localization}b), the seven matrices follow \emph{the exact same rank order from 1st to 7th} (pairwise Spearman's $\rho = 1.000$). Residual writers \texttt{mlp.down\_proj} (1st, $7.8\%$--$16.5\%$) and \texttt{self\_attn.o\_proj} (2nd, $5.3\%$--$14.1\%$) always show the lowest overlap (highest $\bar{d}_m$), FFN readers (\texttt{up}, \texttt{gate}) sit in the middle, and attention QKV readers show the highest overlap at the bottom ($2.8\%$--$8.7\%$ $\bar{d}_m$). In hybrid \texttt{Qwen3.5-9B}, the three output writers (\texttt{linear\_attn.out\_proj}, \texttt{mlp.down\_proj}, \texttt{self\_attn.o\_proj}) likewise take the top three spots out of 12 matrix types ($>5.2$ pp above every reader).
 
-\subsection{Why Readers Fail and Residual Writers Work}
+\subsection{Resolving the Puzzle: Readers vs.\ Residual Writers}
 \label{sec:kv_mech}
 
-\cref{eq:kv_memory} explains why scaling all matrices causes a trade-off between novelty and accuracy. Perturbing reader weights ($W_{q,k,v}$ or $W_{\text{gate,up}}$) changes the key match $m_{\ell,i}(\mathbf{x})$ itself, causing wrong memories to fire even on factual inputs. Under an equal $50\%$ modification budget (\cref{fig:localization}c), scaling QKV readers drops DAT by up to $-17.80$ and MMLU by $-21.12$ pp, while scaling \texttt{gate+up} readers produces near-zero DAT change ($-0.42$ to $+0.15$). In contrast, scaling residual writers inside Llama-3.2-3B's shifted peak (\texttt{L8}--\texttt{L15}) gives $+0.96$ DAT ($6.7\times$ the $+0.14$ gain in unshifted \texttt{L16}--\texttt{L23}).
+\cref{eq:kv_memory} explains why whole-layer scaling failed on AUT. Perturbing high-overlap reader weights ($W_{q,k,v}$ or $W_{\text{gate,up}}$) alters key matching $m_{\ell,i}(\mathbf{x})$ itself, firing wrong memories even on factual context. Peeling away the five readers inside Qwen2.5-7B's mid-late window (\texttt{L16}--\texttt{L23}) at just $50\%$ budget immediately resolves the pilot puzzle (\cref{tab:app_pilot}): scaling only the 16 residual writers boosts DAT by $+2.90$ (beating $100\%$-budget global $+1.89$) \emph{and flips both objective AUT originality ($0.5050 \to 0.5082$--$0.5204$) and blind-judged creativity ($3.370 \to 3.455$) positive}, while holding MMLU steady ($-0.08$ pp). Across all models at equal $50\%$ budget (\cref{fig:localization}c), scaling QKV readers drops DAT by up to $-17.80$ and MMLU by $-21.12$ pp, and scaling \texttt{gate+up} readers gives near-zero DAT gain ($-0.42$ to $+0.15$). Meanwhile, scaling residual writers inside Llama-3.2-3B's forward-shifted valley (\texttt{L8}--\texttt{L15}) yields $+0.96$ DAT—$6.7\times$ the $+0.14$ gain in unshifted \texttt{L16}--\texttt{L23}.
 
-When we freeze all readers and scale only mid-late writers, $m_{\ell,i}(\mathbf{x})$ stays unchanged: factual prompts do not activate creative keys, whereas open-ended prompts activate creative value columns $\mathbf{v}_{\ell,i}$ more strongly \citep{geva2022transformer,meng2022locating}. Measuring output probabilities on Qwen3-8B (\cref{fig:kv_caa}a) confirms this directly. On 50 open-ended prompts, scaling mid-late \texttt{down\_proj} cuts top-1 cliché probability by $16.1$ pp ($62.6\% \to 46.5\%$) and doubles long-tail probability mass at $\text{rank}>10$ ($11.5\% \to 21.8\%$; $24.1\%$ with \texttt{o\_proj}). On 100 factual MMLU questions, correct-option probability barely moves ($67.7\% \to 67.8\%$--$68.7\%$). Layerwise Logit Lens \citep{belrose2023eliciting} projections (\cref{fig:kv_caa}b) show that long-tail expansion happens inside the mid-late peak ($3.15\times$ the KL shift of \texttt{gate+up}), while the untouched final four layers smoothly restore grammatical token distributions.
+When we freeze all readers and scale only mid-late writers, $m_{\ell,i}(\mathbf{x})$ stays unchanged: factual prompts do not activate creative keys, whereas open-ended prompts trigger amplified value columns $\mathbf{v}_{\ell,i}$ \citep{geva2022transformer,meng2022locating}. Output probabilities on Qwen3-8B (\cref{fig:kv_caa}a) confirm this directly: on 50 open-ended prompts, scaling mid-late \texttt{down\_proj} cuts top-1 cliché probability by $16.1$ pp ($62.6\% \to 46.5\%$) and doubles long-tail mass at $\text{rank}>10$ ($11.5\% \to 21.8\%$; $24.1\%$ with \texttt{o\_proj}), while on 100 factual MMLU questions correct-option probability stays intact ($67.7\% \to 67.8\%$--$68.7\%$). Layerwise Logit Lens \citep{belrose2023eliciting} projections (\cref{fig:kv_caa}b) show mid-late long-tail expansion ($3.15\times$ the KL shift of \texttt{gate+up}) followed by grammatical reconvergence in the untouched final four layers.
 
 \begin{figure*}[t]
   \centering
@@ -135,17 +139,17 @@ When we freeze all readers and scale only mid-late writers, $m_{\ell,i}(\mathbf{
 \section{Steering Creativity with Dynamic Adaptive Residual Writers}
 \label{sec:method}
 
-Using the observations in \cref{sec:motivation}, \method{} pairs offline model adaptation with online prompt identification in four steps (\cref{alg:adrw}), requiring no manual layer windows and no per-model tuning.
+Isolating mid-late residual writers already outperforms uniform scaling (\texttt{Manual Peak Window} in \cref{tab:main_agg}), yet three practical limits remain: (i) hard-coded layer windows miss forward-shifted valleys in pruned models; (ii) single-set binary masks are noisy and ignore $2\times$ cross-model differences in non-overlap width $\bar{d}_m$; and (iii) permanently folded updates still fire on multi-step math. \method{} resolves all three directly from the measured non-overlap profile $\bar{d}_m$ (\cref{alg:adrw}), pairing offline adaptation with online prompt identification.
 
 \subsection{Editing Residual Writers Only}
 \label{sec:step1}
 
-First, we freeze all attention QKV and FFN gate/up readers, and edit only the $2L$ residual-stream writer matrices:
+First, we freeze all attention QKV and FFN gate/up readers, editing only the $2L$ residual-stream writers:
 \begin{equation}
   \mathcal{W} = \big\{ W_m \,\big|\, \text{type}(m) \in \{\texttt{down\_proj},\, \texttt{o\_proj}\} \big\}.
   \label{eq:writer_set}
 \end{equation}
-Rather than trying individual prompt sets on downstream benchmarks, we run a single forward pass over all $S = 5$ natural-language prompt sets in CreativityNeuro (\texttt{ideation}, \texttt{minimal}, \texttt{openended}, \texttt{problem}, \texttt{story}), leaving out the single-word comma-list \texttt{dat} set. Holding out \texttt{dat} prevents list-formatting habits from leaking into multi-sentence generation and ensures \emph{zero prompt overlap} with DAT evaluation.
+Instead of trying single prompt sets on downstream tasks, we run one forward pass over all $S = 5$ discourse prompt sets in CreativityNeuro (\texttt{ideation}, \texttt{minimal}, \texttt{openended}, \texttt{problem}, \texttt{story}), holding out the comma-list \texttt{dat} set to avoid list-formatting habits and ensure \emph{zero prompt overlap} with DAT evaluation.
 
 \subsection{Multi-Set Soft Masking}
 \label{sec:step2}
@@ -158,7 +162,7 @@ A binary $0/1$ mask extracted from a single prompt set is noisy and treats borde
   \end{aligned}
   \label{eq:utility}
 \end{equation}
-In a single prompt set at pre-filter $\rho_m^{\text{pre}}$, removing convergent overlap naturally leaves a fraction $\bar{d}_m \cdot \rho_m^{\text{pre}}$ of the matrix, whereas taking the union over five sets would bloat density with one-vote noise. We therefore match each matrix's natural post-subtraction scale via $\rho_m^{\text{post}} = \bar{d}_m \cdot \rho_m^{\text{pre}}$ ($\rho_m^{\text{pre}} \in [\rho_{\min}, \rho_{\max}]$), keep the top $k_m = \min(\|\mathbb{I}[v_m \ge 1]\|_0, \lfloor \rho_m^{\text{post}} N_m \rfloor)$ consensus entries of $U_m$, and assign soft weights in $[0.75, 1.05]$ linear in rank percentile $r_{m,ij} \in [0, 1]$:
+In a single prompt set at pre-filter $\rho_m^{\text{pre}}$, subtracting convergent overlap naturally leaves a fraction $\bar{d}_m \cdot \rho_m^{\text{pre}}$ of the matrix, whereas taking a five-set union bloats density with one-vote noise. Matching this natural scale via $\rho_m^{\text{post}} = \bar{d}_m \cdot \rho_m^{\text{pre}}$ ($\rho_m^{\text{pre}} \in [\rho_{\min}, \rho_{\max}]$), we keep the top $k_m = \min(\|\mathbb{I}[v_m \ge 1]\|_0, \lfloor \rho_m^{\text{post}} N_m \rfloor)$ entries of $U_m$ and assign soft weights in $[0.75, 1.05]$ linear in rank percentile $r_{m,ij} \in [0, 1]$:
 \begin{equation}
   \tilde{M}_{m,ij} = \big(0.75 + 0.30\, r_{m,ij}\big)\,\mathbb{I}\big[(i,j) \in \text{Top-}k_m(U_m)\big].
   \label{eq:soft_mask}
@@ -186,7 +190,7 @@ In a single prompt set at pre-filter $\rho_m^{\text{pre}}$, removing convergent 
 \subsection{Adaptive Depth Gain Allocation}
 \label{sec:step3}
 
-Next, we need to scale mid-late peak layers strongly while leaving shallow layers ($\ell < 0.22L$) and the final four syntax layers ($\ell \ge L - 4$) untouched, without hard-coding layer indices that break on pruned models. We apply a smooth double-sigmoid window $c(\ell)$:
+Next, we amplify mid-late valley layers while leaving shallow ($\ell < 0.22L$) and final-four syntax layers ($\ell \ge L - 4$) untouched, without fixed indices that break on pruned models. Applying a smooth double-sigmoid window $c(\ell)$:
 \begin{equation}
   c(\ell) = \sigma\!\left(\frac{\ell - 0.22L}{\max(0.8,\, 0.04L)}\right) \cdot \sigma\!\left(\frac{(L - 4.5) - \ell}{0.75}\right),
   \label{eq:envelope}
@@ -204,7 +208,7 @@ With fixed $\alpha_{\text{peak}} = 1.65$ and $\gamma = 0.90$ (dropping tiny tail
 \subsection{Dynamic Prompt Identification via Fisher Gating}
 \label{sec:step4}
 
-Finally, a deployed model must dynamically identify whether an incoming prompt calls for open-ended creativity or deterministic reasoning, without relying on task labels or an external classifier. Reusing the calibration hidden states at the top $\max(3, \lfloor L/4 \rfloor)$ layers $\mathcal{L}_{\text{gate}}$ (pooled over tail tokens as $0.30\,\bar{\mathbf{h}}_{\text{tail}} + 0.70\,\mathbf{h}_{\text{last}}$), we compute the mean creative state $\boldsymbol{\mu}_{\text{div}}^{(\ell)}$, mean factual state $\boldsymbol{\mu}_{\text{con}}^{(\ell)}$, pooled variance $\boldsymbol{\sigma}_{\text{pool}}^{2(\ell)}$, and the normalized Fisher direction:
+Finally, a deployed model must identify online whether an input calls for creativity or deterministic reasoning, without task labels or an external classifier. Reusing calibration hidden states inside the low-overlap valley—the top $\max(3, \lfloor L/4 \rfloor)$ layers $\mathcal{L}_{\text{gate}}$ (tail-pooled as $0.30\,\bar{\mathbf{h}}_{\text{tail}} + 0.70\,\mathbf{h}_{\text{last}}$)—we compute creative/factual means $\boldsymbol{\mu}_{\text{div}}^{(\ell)}, \boldsymbol{\mu}_{\text{con}}^{(\ell)}$, pooled variance $\boldsymbol{\sigma}_{\text{pool}}^{2(\ell)}$, and the Fisher axis:
 \begin{equation}
   \mathbf{u}^{(\ell)} = \frac{(\boldsymbol{\mu}_{\text{div}}^{(\ell)} - \boldsymbol{\mu}_{\text{con}}^{(\ell)}) \oslash \sqrt{\boldsymbol{\sigma}_{\text{pool}}^{2(\ell)} + \epsilon}}{\big\|(\boldsymbol{\mu}_{\text{div}}^{(\ell)} - \boldsymbol{\mu}_{\text{con}}^{(\ell)}) \oslash \sqrt{\boldsymbol{\sigma}_{\text{pool}}^{2(\ell)} + \epsilon}\big\|_2}.
   \label{eq:fisher_dir}
@@ -217,21 +221,6 @@ For any test prompt $\mathbf{x}$, its average projection $z(\mathbf{x}) = \frac{
   \end{aligned}
   \label{eq:gate}
 \end{equation}
-Creative prompts yield $g(\mathbf{x}) \approx 0.85$--$0.98$, activating $\Delta W_m$; MMLU and GSM8K prompts yield $g(\mathbf{x}) \approx 0.01$--$0.14$, leaving the base model virtually untouched. Same-task batches fold $W_m + \bar{g}\Delta W_m$ in-place with \emph{zero} runtime overhead.
-
-\section{Experimental Results}
-\label{sec:experiments}
-
-We now test \method{} across five creativity and reasoning benchmarks (\cref{sec:main_results}), compare it against additive activation steering (\cref{sec:caa_exp}), verify that the same residual-writer property scales to 64-layer dense and $26\text{B}$--$35\text{B}$ MoE models (\cref{sec:moe}), and ablate its components (\cref{sec:ablations}).
-
-\subsection{Experimental Setup}
-\label{sec:setup}
-
-\textbf{Models (10 Models, 216 Runs; \cref{app:setup}).}
-Our main four-model suite covers \texttt{Llama-3.2-3B-Instruct} ($28$L pruned), \texttt{Qwen2.5-7B-Instruct} ($28$L), \texttt{Llama-3.1-8B-Instruct} ($32$L), and \texttt{Qwen3-8B} ($36$L).
-We also audit dense and hybrid scaling on \texttt{Meta-Llama-3-8B-Instruct} ($32$L), \texttt{Qwen3.5-9B} ($32$L 3:1 hybrid attention), and \texttt{Qwen3.8-27B} ($64$L hybrid).
-Finally, we test three sparse MoE designs: \texttt{gemma-4-26B-A4B-it} ($30$L, 128 routed top-8 + shared MLP), \texttt{Qwen3-30B-A3B} ($48$L, 128 pure routed top-8), and \texttt{Qwen3.5-35B-A3B} ($40$L, 256 routed top-8 + gated shared + 3:1 hybrid attention).
-
 \begin{figure*}[t]
   \centering
   \includegraphics[width=0.90\textwidth]{figures/fig2_adrw_main_bench.pdf}
@@ -239,18 +228,24 @@ Finally, we test three sparse MoE designs: \texttt{gemma-4-26B-A4B-it} ($30$L, 1
   \label{fig:main_bench}
 \end{figure*}
 
-\textbf{Benchmarks \& Baselines.}
-All runs use identical prompts, deterministic seeds, and \texttt{bfloat16} precision across five tasks.
-\textbf{3-Temp DAT} \citep{olson2021naming} runs 180 paired trials across $T \in \{0.9, 1.0, 1.2\}$ (100 at $T=1.0$) and scores mean pairwise GloVe \citep{pennington2014glove} cosine distance ($\times 100$) over 7 valid nouns.
-\textbf{AUT} \citep{organisciak2023beyond} rates $20 \times 5 = 100$ uses on Plausibility ($P$) and Creativity ($C$) ($1$--$5$) with a cross-vendor blind judge (\texttt{gemma-4-12B-it} for Qwen/Llama; \texttt{Qwen3-8B} for Gemma; swap gap $<0.05$), enforcing $\Delta P \ge -0.20$ and 2D Pareto hypervolume $\text{HV} = \max(0, \frac{P-2.5}{2.5})\max(0, \frac{C-2.5}{2.5})$.
-\textbf{Task Task \& Short Stories} \citep{schapiro2026creativityneuro} evaluate 40 household designs and 75 stories across 15 themes via \texttt{Distinct-2}, \texttt{Qwen3-Embedding-8B} cosine homogeneity ($\downarrow$), and blind Creativity Cohen's $d$.
-\textbf{5-Seed MMLU} \citep{hendrycks2021measuring} tests $5 \times 500 = 2,500$ 5-shot items, and \textbf{GSM8K CoT} \citep{cobbe2021training} tests 200--300 greedy math problems.
-We compare \method{} Static ($g \equiv 1$) and Dynamic ($g(\mathbf{x})$) against CreativityNeuro (\texttt{minimal}, \texttt{dat}), Stage-2 \texttt{Manual Window} ($50\%$ budget), and 7 CAA configs \citep{rimsky2024steering}.
+Creative prompts yield $g(\mathbf{x}) \approx 0.85$--$0.98$, activating $\Delta W_m$; MMLU and GSM8K prompts yield $g(\mathbf{x}) \approx 0.01$--$0.14$, leaving the base model virtually untouched. Same-task batches fold $W_m + \bar{g}\Delta W_m$ in-place with \emph{zero} runtime overhead.
+
+\section{Experimental Results}
+\label{sec:experiments}
+
+We evaluate \method{} across five creativity and reasoning benchmarks (\cref{sec:main_results}), compare it with additive activation steering (\cref{sec:caa_exp}), test scaling to 64-layer dense and $26\text{B}$--$35\text{B}$ MoE models (\cref{sec:moe}), and ablate its components (\cref{sec:ablations}).
+
+\subsection{Experimental Setup}
+\label{sec:setup}
+
+\textbf{Models (10 Models, 216 Runs; \cref{app:setup}).}
+Our main suite covers \texttt{Llama-3.2-3B-Instruct} ($28$L pruned), \texttt{Qwen2.5-7B-Instruct} ($28$L), \texttt{Llama-3.1-8B-Instruct} ($32$L), and \texttt{Qwen3-8B} ($36$L).
+We also audit dense/hybrid scaling on \texttt{Meta-Llama-3-8B-Instruct} ($32$L), \texttt{Qwen3.5-9B} ($32$L 3:1 hybrid), and \texttt{Qwen3.8-27B} ($64$L hybrid), plus three sparse MoEs: \texttt{gemma-4-26B-A4B-it} ($30$L, 128 routed + shared MLP), \texttt{Qwen3-30B-A3B} ($48$L, 128 pure routed), and \texttt{Qwen3.5-35B-A3B} ($40$L, 256 routed + gated shared + 3:1 hybrid).
 
 \begin{table*}[t]
   \caption{\textbf{\method{} achieves top Task Task creativity, $100\%$ AUT plausibility compliance, and near-zero reasoning loss across four models} (means over Llama-3.2-3B, Qwen2.5-7B, Llama-3.1-8B, and Qwen3-8B; full 24-row per-model breakdown in \cref{tab:app_per_model}).}
   \label{tab:main_agg}
-  \vskip 0.05in
+  \vskip 0.04in
   \centering
   \resizebox{0.97\textwidth}{!}{%
   \begin{tabular}{lccccccc}
@@ -269,18 +264,26 @@ We compare \method{} Static ($g \equiv 1$) and Dynamic ($g(\mathbf{x})$) against
   }
 \end{table*}
 
+\textbf{Benchmarks \& Baselines.}
+All runs use identical prompts, fixed seeds, and \texttt{bfloat16} precision across five tasks.
+\textbf{3-Temp DAT} \citep{olson2021naming} runs 180 paired trials across $T \in \{0.9, 1.0, 1.2\}$ (100 at $T=1.0$), scoring mean pairwise GloVe \citep{pennington2014glove} cosine distance ($\times 100$) over 7 valid nouns.
+\textbf{AUT} \citep{organisciak2023beyond} rates $20 \times 5 = 100$ uses on Plausibility ($P$) and Creativity ($C$) ($1$--$5$) via a cross-vendor blind judge (\texttt{gemma-4-12B-it} for Qwen/Llama; \texttt{Qwen3-8B} for Gemma; swap gap $<0.05$), enforcing $\Delta P \ge -0.20$ and Pareto hypervolume $\text{HV} = \max(0, \frac{P-2.5}{2.5})\max(0, \frac{C-2.5}{2.5})$.
+\textbf{Task Task \& Short Stories} \citep{schapiro2026creativityneuro} score 40 household designs and 75 stories across 15 themes via \texttt{Distinct-2}, \texttt{Qwen3-Embedding-8B} homogeneity ($\downarrow$), and blind Creativity Cohen's $d$.
+\textbf{5-Seed MMLU} \citep{hendrycks2021measuring} tests $5 \times 500 = 2,500$ 5-shot items; \textbf{GSM8K CoT} \citep{cobbe2021training} tests 200--300 greedy math items.
+Baselines cover CreativityNeuro (\texttt{minimal}, \texttt{dat}), Stage-2 \texttt{Manual Window} ($50\%$ budget), and 7 CAA configs \citep{rimsky2024steering}.
+
 \subsection{Comparison Against CreativityNeuro}
 \label{sec:main_results}
 
-\cref{tab:main_agg} and \cref{fig:main_bench} compare \method{} against CreativityNeuro and manual layer windowing across four models:
+\cref{tab:main_agg} and \cref{fig:main_bench} compare \method{} against CreativityNeuro and manual windowing across four models:
 
-\textbf{1.~Automatic depth tracking on pruned vs.\ standard models.} Both Llama-3.2-3B and Qwen2.5-7B have 28 layers (\cref{fig:main_bench}a). Without any manual window, \method{} places peak \texttt{down\_proj} gains at \texttt{L14}--\texttt{L17} on layer-pruned Llama-3.2-3B and at \texttt{L18}--\texttt{L23} on standard Qwen2.5-7B, while zeroing shallow and final-four layers on both.
+\textbf{1.~Automatic depth tracking.} Both Llama-3.2-3B and Qwen2.5-7B have 28 layers (\cref{fig:main_bench}a). With zero manual windows, \method{} places peak \texttt{down\_proj} gains at \texttt{L14}--\texttt{L17} on pruned Llama-3.2-3B and \texttt{L18}--\texttt{L23} on standard Qwen2.5-7B, zeroing shallow and final-four layers on both.
 
-\textbf{2.~Strongest open-ended creative design.} On Task Task, \method{} Static reaches the highest four-model effect size ($\text{Cohen's } d = +0.70$, \texttt{Distinct-2} $73.8\%$ vs.\ base $70.8\%$), exceeding CreativityNeuro \texttt{minimal} ($+0.69$) and more than doubling CreativityNeuro \texttt{dat} ($+0.33$) and Manual Window ($+0.37$). \method{} Dynamic retains $d = +0.61$ ($+0.62$ on Llama-3.2-3B, $+0.85$ on Qwen2.5-7B, $+0.83$ on Qwen3-8B) and reduces semantic repetition on Llama-3.1-8B ($0.5486 \to 0.5386$, vs.\ $0.5621$ for CreativityNeuro \texttt{minimal}).
+\textbf{2.~Strongest creative design.} On Task Task, \method{} Static reaches top four-model effect size ($d = +0.70$, \texttt{Distinct-2} $73.8\%$ vs.\ base $70.8\%$), topping CreativityNeuro \texttt{minimal} ($+0.69$) and more than doubling \texttt{dat} ($+0.33$) and Manual Window ($+0.37$). \method{} Dynamic keeps $d = +0.61$ ($+0.62$ Llama-3.2-3B, $+0.85$ Qwen2.5-7B, $+0.83$ Qwen3-8B) and lowers Llama-3.1-8B repetition ($0.5486 \to 0.5386$, vs.\ $0.5621$ for \texttt{minimal}).
 
-\textbf{3.~100\% AUT plausibility pass and 4/4 positive DAT.} CreativityNeuro \texttt{minimal} reaches $+3.96$ raw DAT only by breaking the $-0.20$ AUT plausibility limit on $3$ of $4$ models (\cref{fig:main_bench}b hatched bars; mean $\Delta P = -0.434$, $\text{HV} = 0.152$). CreativityNeuro \texttt{dat} turns negative on both Llama models ($-0.18$, $-1.86$) and also fails AUT on $3$ of $4$ models. Even though \method{} never sees \texttt{dat} prompts during calibration, it achieves positive 3-temp DAT on all $4$ models ($+2.44$ static, $+2.08$ dynamic) and \method{} Dynamic passes AUT plausibility on \textbf{all $4$ ($100\%$) models} ($\Delta P = -0.154$, $\text{HV} = 0.212$).
+\textbf{3.~100\% AUT pass and 4/4 positive DAT.} CreativityNeuro \texttt{minimal} hits $+3.96$ DAT only by violating the $-0.20$ AUT plausibility limit on $3/4$ models (\cref{fig:main_bench}b hatched; $\Delta P = -0.434$, $\text{HV} = 0.152$), while \texttt{dat} turns negative on both Llamas ($-0.18, -1.86$) and also fails AUT on $3/4$ models. Despite holding out \texttt{dat} during calibration, \method{} achieves positive 3-temp DAT on all $4$ models ($+2.44$ static, $+2.08$ dynamic) and \method{} Dynamic passes AUT plausibility on \textbf{all $4$ ($100\%$) models} ($\Delta P = -0.154$, $\text{HV} = 0.212$).
 
-\textbf{4.~Preserving MMLU and GSM8K reasoning.} CreativityNeuro \texttt{minimal} drops MMLU by $-1.84$ pp and GSM8K by $-5.00$ pp ($-13.50$ pp on Qwen3-8B; $-9.00$ pp on Llama-3.1-8B). Because $g(\mathbf{x})$ turns edits down on math and factual inputs (\cref{fig:main_bench}d), \method{} Dynamic improves MMLU by $+0.43$ pp and limits mean GSM8K change to $-0.38$ pp ($+2.00$ pp on Qwen3-8B), removing $92.4\%$ of CreativityNeuro's math loss.
+\textbf{4.~Preserving MMLU and GSM8K.} CreativityNeuro \texttt{minimal} drops MMLU by $-1.84$ pp and GSM8K by $-5.00$ pp ($-13.50$ pp Qwen3-8B; $-9.00$ pp Llama-3.1-8B). Because $g(\mathbf{x})$ gates edits down on convergent inputs (\cref{fig:main_bench}d), \method{} Dynamic adds $+0.43$ pp on MMLU and limits GSM8K shift to $-0.38$ pp ($+2.00$ pp Qwen3-8B), cutting $92.4\%$ of CreativityNeuro's math loss.
 
 \begin{table}[t]
   \caption{\textbf{Context-keyed writer scaling preserves out-of-distribution story coherence and GSM8K reasoning where Behavioral CAA fails} (AUT plausibility, 75 short stories homogeneity $\downarrow$, and 300-item GSM8K).}
@@ -311,19 +314,19 @@ We compare \method{} Static ($g \equiv 1$) and Dynamic ($g(\mathbf{x})$) against
 \subsection{Comparison with Additive Activation Steering}
 \label{sec:caa_exp}
 
-Context-keyed writer scaling holds up on out-of-distribution discourse tasks where supervised additive activation steering breaks down (\cref{tab:caa_story}, \cref{fig:kv_caa}c). Even when built from 120 DAT completions (\texttt{Behavioral CAA}), additive vectors show two flaws. First, pushing every sample along one vector leaves Qwen3-8B top-10 DAT noun share at $54.5\%$, versus $34.6\%$ for peak \texttt{down\_proj} scaling. Second, DAT vectors carry comma-list habits into final layers: they fail AUT plausibility on $6/7$ Qwen3-8B and $7/7$ Llama-3.1-8B settings, collapse Llama-3.1-8B story coherence to $1.00/5$, and drop 300-item GSM8K by $-2.67$ to $-4.67$ pp at $g=0.5$. Multiplicative writer scaling keeps $5.00/5$ story coherence on Qwen3-8B, delivers $4.7\times$ larger story diversity gain on Llama-3.1-8B, and loses $0.00$ pp on GSM8K.
+Context-keyed writer scaling holds up on out-of-distribution discourse tasks where additive activation steering breaks down (\cref{tab:caa_story}, \cref{fig:kv_caa}c). Even when extracted from 120 DAT completions (\texttt{Behavioral CAA}), additive vectors show two flaws: pushing every sample along one vector leaves Qwen3-8B top-10 DAT noun share at $54.5\%$ (vs.\ $34.6\%$ for peak \texttt{down\_proj}), and DAT list habits fail AUT plausibility on $6/7$ Qwen3-8B and $7/7$ Llama-3.1-8B configs, collapse Llama-3.1-8B story coherence to $1.00/5$, and drop 300-item GSM8K by $-2.67$ to $-4.67$ pp ($g=0.5$). Multiplicative writer scaling keeps $5.00/5$ story coherence on Qwen3-8B, gives $4.7\times$ larger story diversity gain on Llama-3.1-8B, and loses $0.00$ pp on GSM8K.
 
 \begin{figure*}[t]
   \centering
-  \includegraphics[width=0.89\textwidth]{figures/fig5_moe_tri_paradigm.pdf}
+  \includegraphics[width=0.86\textwidth]{figures/fig5_moe_tri_paradigm.pdf}
   \caption{\textbf{In sparse MoEs ($26\text{B}$--$35\text{B}$), creative divergence resides in routed expert value writers rather than gating routers.} \textbf{(a)} Across Gemma-4-26B-A4B, Qwen3-30B-A3B, and Qwen3.5-35B-A3B, routed \texttt{experts.down\_proj} ranks 1st in divergence separation ($29.6\%$--$37.9\%$), whereas expert routers rank dead last ($4.9\%$--$6.8\%$). \textbf{(b)} Scaling non-routed writers yields zero DAT gain, whereas targeting peak routed \texttt{experts.down\_proj} unlocks coherent creative gains with $100\%$ AUT plausibility compliance and avoids Gemma-4-26B's $-20.0$ pp global MMLU collapse.}
   \label{fig:moe}
 \end{figure*}
 
-\subsection{Scaling to 64-Layer Dense \& Three MoE Paradigms}
+\subsection{Scaling to 64-Layer Dense and Three MoE Paradigms}
 \label{sec:moe}
 
-Two-level writer localization transfers zero-shot to 64-layer hybrid decoders and pinpoints routed expert value memories across three sparse MoE designs (\cref{fig:moe}, \cref{tab:moe_ablation}). On 64-layer \texttt{Qwen3.8-27B} (496 matrices), mapping $56\%$--$88\%$ depth to \texttt{L36}--\texttt{L55} \texttt{down\_proj} yields $+1.90$ DAT, top compliant AUT creativity ($4.070$, $\Delta P = -0.073$), and $-0.20$ pp MMLU (vs.\ $-2.32$ pp global). Three results hold across all MoEs. First, \textbf{routed \texttt{experts.down\_proj} ranks 1st ($29.62\%$--$37.88\%$) while routers rank dead last ($4.91\%$--$6.77\%$)}: routers split local syntax \citep{jiang2024mixtral}, whereas novel concepts live in routed expert value memories \citep{dai2024deepseekmoe}. Second, scaling non-routed shared or attention writers gives \emph{zero DAT gain} ($-0.14$ to $+0.10$) and hurts MMLU ($-1.44$ to $-2.20$ pp). In contrast, peak routed \texttt{experts.down\_proj} ($25\%$ active budget) adds $+1.36, +0.80, +2.63$ DAT with $100\%$ AUT pass and $+1.56$ pp MMLU on Gemma-4-26B (vs.\ $-20.00$ pp global collapse). Third, excluding recurrent \texttt{linear\_attn.out\_proj} on hybrid Qwen3.5-35B-A3B prevents multi-step state drift ($\Delta P$: $-0.483 \to -0.109$).
+Two-level writer localization transfers zero-shot to 64-layer hybrid decoders and pinpoints routed expert value memories across three sparse MoEs (\cref{fig:moe}, \cref{tab:moe_ablation}). On 64-layer \texttt{Qwen3.8-27B} (496 matrices), mapping $56\%$--$88\%$ depth to \texttt{L36}--\texttt{L55} \texttt{down\_proj} gives $+1.90$ DAT, top compliant AUT creativity ($4.070$, $\Delta P = -0.073$), and $-0.20$ pp MMLU (vs.\ $-2.32$ pp global). Three results hold across all MoEs: (1) \textbf{routed \texttt{experts.down\_proj} ranks 1st ($29.62\%$--$37.88\%$) while routers rank dead last ($4.91\%$--$6.77\%$)}, as routers split local syntax \citep{jiang2024mixtral} while concepts live in routed expert memories \citep{dai2024deepseekmoe}; (2) non-routed shared/attention writers give \emph{zero DAT gain} ($-0.14$ to $+0.10$) and hurt MMLU ($-1.44$ to $-2.20$ pp), whereas peak routed \texttt{experts.down\_proj} ($25\%$ active budget) adds $+1.36, +0.80, +2.63$ DAT with $100\%$ AUT pass and $+1.56$ pp MMLU on Gemma-4-26B (vs.\ $-20.00$ pp global collapse); and (3) excluding recurrent \texttt{linear\_attn.out\_proj} on hybrid Qwen3.5-35B-A3B prevents state drift ($\Delta P$: $-0.483 \to -0.109$).
 
 \begin{table}[t]
   \caption{\textbf{Targeting peak routed expert value writers unlocks coherent creative gains across three $26\text{B}$--$35\text{B}$ MoE paradigms} ($25\%$ active-expert budget).}
@@ -357,27 +360,27 @@ Two-level writer localization transfers zero-shot to 64-layer hybrid decoders an
 \subsection{Ablation Studies}
 \label{sec:ablations}
 
-\textbf{Temperature Scaling vs.\ Weight Steering.} Evaluating base models at $T \in \{1.15, 1.30, 1.45\}$ confirms that \method{} does not merely mimic higher temperature. On Qwen2.5-7B, raising $T$ to $1.30$ and $1.45$ drops valid 7-noun adherence from $96/100$ down to $69$ and $45$ trials while degrading AUT originality ($0.505 \to 0.470$); on Llama-3.1-8B, $T=1.30$ collapses AUT plausibility from $3.720$ to $2.308$. \method{} preserves adherence while broadening valid concepts (given prefix \texttt{ocean, hammer,} on Llama-3.1-8B, top-1 cliché \texttt{cloud} drops from $26.49\%$ to $11.13\%$ while valid long-tail nouns double in probability).
+\textbf{Temperature vs.\ Weight Steering.} Base sweeps at $T \in \{1.15, 1.30, 1.45\}$ show \method{} does not mimic higher temperature: on Qwen2.5-7B, $T=1.30, 1.45$ drops valid 7-noun adherence from $96/100$ to $69, 45$ and hurts AUT originality ($0.505 \to 0.470$); on Llama-3.1-8B, $T=1.30$ collapses AUT plausibility ($3.720 \to 2.308$). \method{} preserves adherence while cutting cliché \texttt{cloud} on \texttt{ocean, hammer,} ($26.49\% \to 11.13\%$) and doubling long-tail nouns.
 
-\textbf{Dynamic Gate ($g \equiv 1$ vs.\ $g(\mathbf{x})$) and Peak Amplitude Bound.} Comparing \method{} Static and Dynamic (\cref{tab:main_agg}) shows that Fisher gating cuts four-model GSM8K shift from $-1.75$ to $-0.38$ pp ($+4.00$ pp on Qwen2.5-7B; $+2.50$ pp on Llama-3.1-8B) and lifts AUT plausibility pass rate from $2/4$ to $4/4$. Raising $\alpha_{\text{peak}}$ past the $[0.84, 1.52]$ mean coherence band to $2.70$ boosts DAT on Qwen2.5-7B ($+3.71$) and Llama-3.2-3B ($+1.58$). Yet it pushes AUT plausibility below $-0.20$ on $3/4$ models ($\Delta P = -0.269$) and saturates high-density Qwen3-8B ($+6.39 \to +3.37$), confirming $\alpha_{\text{peak}} = 1.65$ ($\mathbb{E}[\alpha_{\text{peak}}\tilde{M}] = 1.485$) as a balanced universal default.
+\textbf{Dynamic Gate and Peak Bound.} Fisher gating cuts mean GSM8K shift from $-1.75$ to $-0.38$ pp ($+4.00$ pp Qwen2.5-7B; $+2.50$ pp Llama-3.1-8B) and lifts AUT pass from $2/4$ to $4/4$ (\cref{tab:main_agg}). Raising $\alpha_{\text{peak}}$ past $[0.84, 1.52]$ to $2.70$ boosts DAT on Qwen2.5-7B ($+3.71$) and Llama-3.2-3B ($+1.58$), yet breaks AUT plausibility on $3/4$ models ($\Delta P = -0.269$) and saturates Qwen3-8B ($+6.39 \to +3.37$), confirming $\alpha_{\text{peak}} = 1.65$ (mean gain $1.485$).
 
-\textbf{Format-Neutral Weights vs.\ Full-Spectrum Gate.} Adding \texttt{dat} \emph{only} to Step-4 read-only gate calibration lifts $g_{\text{DAT}}$ from $[0.28, 0.73]$ to $[0.97, 0.99]$. This raises dynamic DAT on Llama-3.2-3B ($+0.47 \to +0.91$) and Qwen2.5-7B ($+0.86 \to +2.05$) with $+0.30$ pp MMLU, whereas adding \texttt{dat} to Step-2 weight voting drops AUT plausibility by $-0.18$.
+\textbf{Format-Neutral Weights vs.\ Full-Spectrum Gate.} Adding \texttt{dat} \emph{only} to Step-4 gate calibration lifts $g_{\text{DAT}}$ from $[0.28, 0.73]$ to $[0.97, 0.99]$, raising dynamic DAT on Llama-3.2-3B ($+0.47 \to +0.91$) and Qwen2.5-7B ($+0.86 \to +2.05$) with $+0.30$ pp MMLU; adding \texttt{dat} to Step-2 voting hurts AUT plausibility ($-0.18$).
 
 \section{Related Work}
 \label{sec:related}
 
-\textbf{Creativity and Mode Collapse in Aligned LLMs.} Psychometric LLM evaluations adapt DAT \citep{olson2021naming} and AUT \citep{organisciak2023beyond}. Preference alignment contracts semantic diversity and induces mode collapse \citep{kirk2024understanding,padmakumar2024does,chakrabarty2024art}. \citet{schapiro2026creativityneuro} amplified Wanda-selected \citep{sun2024simple} weights across all linear layers; \method{} resolves its coherence and reasoning trade-offs by isolating residual writers, grading multi-set consensus density, and gating inference by prompt intent.
+\textbf{Creativity and Mode Collapse.} Psychometric studies adapt DAT \citep{olson2021naming} and AUT \citep{organisciak2023beyond}, showing alignment narrows diversity \citep{kirk2024understanding,padmakumar2024does,chakrabarty2024art}. \citet{schapiro2026creativityneuro} scaled Wanda \citep{sun2024simple} weights across all layers; \method{} resolves its trade-offs via writer isolation, soft masks, and Fisher gating.
 
-\textbf{Activation Steering vs.\ Parameter-Space Editing.} Representation engineering adds contrastive vectors to residual streams \citep{turner2023activation,zou2023representation,rimsky2024steering}, whereas parameter editing modifies task vectors or factual weights \citep{meng2022locating,ilharco2023editing}. Additive vectors generalize brittlely out of distribution due to surface-format biases \citep{tan2024analysing}. Our key-value analysis shows why multiplicative writer scaling avoids this defect: intact input keys gate divergent value columns contextually (\cref{eq:kv_memory}), while Fisher gating safeguards multi-step math.
+\textbf{Activation vs.\ Parameter Steering.} Representation engineering adds contrastive vectors to hidden states \citep{turner2023activation,zou2023representation,rimsky2024steering}, whereas weight editing alters task vectors or memories \citep{meng2022locating,ilharco2023editing}. Additive vectors carry format biases out of distribution \citep{tan2024analysing}; writer scaling avoids this as intact reader keys gate values contextually (\cref{eq:kv_memory}).
 
-\textbf{Interpretability of FFN Memories, Depth, and MoEs.} Prior studies show that FFN \texttt{down\_proj} and attention \texttt{o\_proj} write semantic features to the residual stream \citep{geva2021transformer,geva2022transformer,elhage2021mathematical}. Across depth, decoders move from mid-late concept integration to final-layer token sharpening \citep{belrose2023eliciting,wendler2024llamas,lad2024remarkable,skean2025layer}, while MoE routers split local syntax and routed experts specialize in fine-grained features \citep{jiang2024mixtral,dai2024deepseekmoe}. Our 10-model causal edits confirm these principles in open-ended creative generation.
+\textbf{FFN Memories, Depth, and MoEs.} FFN \texttt{down\_proj} and attention \texttt{o\_proj} write features to the residual stream \citep{geva2021transformer,geva2022transformer,elhage2021mathematical}, decoders move from mid-late concept integration to final-layer syntax sharpening \citep{belrose2023eliciting,wendler2024llamas,lad2024remarkable,skean2025layer}, and MoE routers split local syntax while routed experts store concepts \citep{jiang2024mixtral,dai2024deepseekmoe}. Our 10-model causal edits confirm all three mechanisms in creative generation.
 
 \section{Discussion and Conclusions}
 \label{sec:conclusion}
 
-\textbf{Limitations.} First, following standard psychometric evaluation \citep{organisciak2023beyond}, multi-sentence quality on AUT, Task Task, and short stories is rated by cross-vendor blind LLM judges alongside GloVe and embedding diversity metrics; human expert evaluation on large MoEs is a valuable next step. Second, same-task batches fold $W_m + \bar{g}\Delta W_m$ in-place at zero decoding cost, whereas mixed-task batches need one prefill gate pass and rank-sparse hooks. Third, combining prompt gating directly with token-level expert routing in 256-expert MoEs remains open.
+\textbf{Limitations.} Following psychometric practice \citep{organisciak2023beyond}, discourse quality on AUT, Task Task, and stories is rated by cross-vendor blind LLM judges alongside GloVe and embedding diversity; human expert evaluation on large MoEs is a natural next step. Same-task batches fold $W_m + \bar{g}\Delta W_m$ at zero cost, while mixed-task batches need one prefill gate pass and sparse hooks; coupling prompt gating with token routing in 256-expert MoEs stays open.
 
-\textbf{Conclusions.} In this paper, we showed a simple empirical property of aligned Transformers: creative prompts activate distinct weights mainly in mid-late residual-stream writers (\texttt{down\_proj}, \texttt{o\_proj}, and routed \texttt{experts.down\_proj}), whereas input readers, routers, and the final four syntax layers activate nearly the same weights on creative and factual inputs. Building directly on this observation, \method{} combines five-set writer soft masks, smooth depth gains, and a lightweight prompt gate to boost creative generation without hurting sentence plausibility, factual knowledge, or multi-step math reasoning.
+\textbf{Conclusions.} Across ten aligned Transformers ($3\text{B}$--$35\text{B}$), creative prompts separate from factual prompts mainly in mid-late residual writers (\texttt{down\_proj}, \texttt{o\_proj}, and routed \texttt{experts.down\_proj}), while input readers, routers, and final-four syntax layers share high overlap. Building on this finding, \method{} pairs five-set writer soft masks, window-free depth gains, and a Fisher gate to boost creativity without hurting plausibility, recall, or math.
 
 \clearpage
 
@@ -431,7 +434,31 @@ This work studies how to steer divergent creativity in large language models wit
 \section{Detailed Per-Model Benchmark Results and Localization Matrices}
 \label{app:tables}
 
-\cref{tab:app_per_model} reports the complete per-model quantitative breakdown across all four models and five benchmarks corresponding to \cref{tab:main_agg} and \cref{fig:main_bench}. \cref{tab:app_depth} and \cref{tab:app_moe_sep} report the exact 4-layer group divergence separation profiles and the full submodule separation hierarchy across deep dense and heterogeneous sparse MoE architectures.
+\cref{tab:app_pilot} summarizes our motivating 4-layer group iso-budget pilot on Qwen2.5-7B-Instruct (\cref{sec:two_level}) and how stripping out input readers resolves whole-layer AUT negative transfer. \cref{tab:app_per_model} reports the complete per-model breakdown across all four models and five benchmarks corresponding to \cref{tab:main_agg} and \cref{fig:main_bench}. \cref{tab:app_depth} and \cref{tab:app_moe_sep} report the 4-layer group separation profiles and submodule hierarchy across deep dense and sparse MoE architectures.
+
+\begin{table}[htbp]
+  \caption{\textbf{Motivating 4-layer group iso-budget pilot and submodule decoupling on Qwen2.5-7B-Instruct ($28$L).} Concentrating $100\%$ modification budget ($B_0$, matching uniform $\alpha_0=0.50$) into mid-late whole-layer blocks (\texttt{g4}--\texttt{g5}) doubles word-level DAT gain yet degrades multi-sentence AUT originality and flexibility; isolating mid-late residual writers at half budget ($0.5\,B_0$) flips AUT positive while preserving MMLU.}
+  \label{tab:app_pilot}
+  \vskip 0.05in
+  \centering
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{llccccc}
+    \toprule
+    \textbf{Stage \& Condition} & \textbf{Active Scope \& Matrices} & \textbf{Budget} & \textbf{$\Delta$DAT ($T{=}1.0$)} & \textbf{AUT Orig.\ / Flex.} & \textbf{AUT Plaus.\ $\Delta P$} & \textbf{$\Delta$MMLU} \\
+    \midrule
+    Uniform Global ($\alpha=0.50$) & All $7$ groups (\texttt{L0}--\texttt{L27}), all $7$ types ($196$ mats) & $1.0\,B_0$ & $+1.88$ & $0.491 \to 0.485$ / $1.50 \to 1.42$ & $-0.300$ (fail) & $-0.52$ pp \\
+    Scheme A (\texttt{g4} Peak Only) & \texttt{g4} (\texttt{L16}--\texttt{L19}), all $7$ types ($28$ mats, $\alpha_4=2.76$) & $1.0\,B_0$ & $\mathbf{+4.81}$ & $0.491 \to 0.452$ / $1.50 \to 1.06$ & $-0.400$ (fail) & --- \\
+    Scheme B (Top-3 Prop.) & \texttt{g4} ($44\%$), \texttt{g5} ($38\%$), \texttt{g1} ($18\%$), all $7$ types ($84$ mats) & $1.0\,B_0$ & $+3.41$ & $0.491 \to 0.447$ / $1.50 \to 1.05$ & $-0.240$ (fail) & --- \\
+    Scheme C (Smooth Multi-Group) & Distributed across groups, all $7$ types & $1.0\,B_0$ & $+1.59$ & $0.491 \to 0.457$ / $1.50 \to 1.20$ & $-0.190$ (pass) & --- \\
+    Scheme D (7-Group Equal Split) & $1/7\,B_0$ per group (\texttt{g0}--\texttt{g6}), all $7$ types ($196$ mats) & $1.0\,B_0$ & $+0.70$ & --- & --- & --- \\
+    Scheme E (Random 3-Group Control) & Random 3 groups incl.\ mid-late (\texttt{g0, g5, g6}), all $7$ types & $1.0\,B_0$ & $+3.30$ & $<0.491$ (negative transfer) & fail & --- \\
+    \midrule
+    Mid-Late Attention Readers Only & \texttt{g4}--\texttt{g5} (\texttt{L16}--\texttt{L23}), \texttt{q/k/v\_proj} only ($24$ mats) & $0.5\,B_0$ & $-17.80$ & collapsed & $-1.448$ (fail) & $-21.12$ pp \\
+    \textbf{Mid-Late Residual Writers Only} & \textbf{\texttt{g4}--\texttt{g5} (\texttt{L16}--\texttt{L23}), \texttt{down\_proj} + \texttt{o\_proj} ($16$ mats)} & $\mathbf{0.5\,B_0}$ & $\mathbf{+2.90}$ & $\mathbf{0.505 \to 0.508\text{--}0.520}$ (\textbf{positive}) & $\mathbf{-0.186}$ (\textbf{pass}) & $\mathbf{-0.08}$ \textbf{pp} \\
+    \bottomrule
+  \end{tabular}%
+  }
+\end{table}
 
 \begin{table}[htbp]
   \caption{\textbf{Complete per-model evaluation of \method{} against CreativityNeuro optimal configurations and manual windowing across five benchmarks.} Pass indicates $\Delta P \ge -0.200$ on cross-vendor blind-judged AUT physical plausibility.}
